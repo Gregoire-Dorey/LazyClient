@@ -1,0 +1,47 @@
+{
+  "name": "@lazycity/client",
+  "version": "1.0.0",
+  "private": true,
+  "main": "bootstrap.js",
+  "scripts": {
+    "dev": "node ../client-vendor/node_modules/concurrently/dist/bin/concurrently.js \"node ../client-vendor/node_modules/typescript/bin/tsc -w\" \"node ../client-vendor/node_modules/wait-on/bin/wait-on dist/main.js && node ../client-vendor/node_modules/electron/cli.js .\"",
+    "build": "node ../client-vendor/node_modules/typescript/bin/tsc",
+    "start": "node ../client-vendor/node_modules/electron/cli.js .",
+    "pack": "node ../client-vendor/node_modules/electron-builder/cli.js --dir",
+    "dist": "node ../client-vendor/node_modules/electron-builder/cli.js"
+  },
+  "dependencies": {
+    "@lazycity/shared": "file:../shared",
+    "@xmcl/core": "2.14.1",
+    "@xmcl/installer": "6.1.0",
+    "msmc": "5.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "concurrently": "^9.1.2",
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3",
+    "wait-on": "^8.0.2"
+  },
+  "build": {
+    "appId": "com.lazycity.launcher",
+    "productName": "LazyCity Launcher",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "ui/**/*",
+      "assets/**/*",
+      "launcher.config.json",
+      "bootstrap.js"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

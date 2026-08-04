@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "typeRoots": ["../client-vendor/node_modules/@types"],
+    "baseUrl": ".",
+    "paths": {
+      "@lazycity/shared": ["../shared/dist/index.d.ts"],
+      "@xmcl/core": ["../client-vendor/node_modules/@xmcl/core/dist/index.d.ts"],
+      "@xmcl/installer": ["../client-vendor/node_modules/@xmcl/installer/dist/index.d.ts"],
+      "@xmcl/text-component": ["../client-vendor/node_modules/@xmcl/text-component/dist/index.d.ts"],
+      "electron": ["../client-vendor/node_modules/electron/electron.d.ts"],
+      "msmc": ["../client-vendor/node_modules/msmc/types/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*"]
+}

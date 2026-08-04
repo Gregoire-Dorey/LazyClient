@@ -1,0 +1,9 @@
+node_modules/
+client/node_modules_broken/
+client-vendor/
+dist/
+release/
+data/
+*.db
+.env
+.DS_Store

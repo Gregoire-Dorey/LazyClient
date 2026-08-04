@@ -1,0 +1,26 @@
+{
+  "name": "LazyCity",
+  "tagline": "Launcher officiel — Compte Minecraft requis",
+  "apiUrl": "http://localhost:3001",
+  "premiumOnly": true,
+  "branding": {
+    "logo": "assets/logo.png",
+    "background": "assets/background.png",
+    "accentColor": "#22c55e",
+    "accentHover": "#4ade80",
+    "surfaceColor": "#18181b",
+    "textColor": "#f4f4f5"
+  },
+  "links": {
+    "discord": "",
+    "website": ""
+  },
+  "icons": {
+    "grass": "assets/icons/grass.png",
+    "diamond": "assets/icons/diamond.png",
+    "nether": "assets/icons/nether.png",
+    "end": "assets/icons/end.png",
+    "redstone": "assets/icons/redstone.png",
+    "default": "assets/logo.png"
+  }
+}

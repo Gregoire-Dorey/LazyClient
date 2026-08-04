@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data:;" />
+  <title>LazyCity Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg" id="bg"></div>
+  <div class="overlay"></div>
+
+  <!-- Écran connexion -->
+  <div id="loginScreen" class="screen login-screen">
+    <div class="login-card">
+      <img id="loginLogo" class="logo" alt="Logo" />
+      <h1 id="loginTitle">LazyCity</h1>
+      <p id="loginTagline" class="tagline">Launcher officiel</p>
+      <p class="premium-badge">Compte Minecraft Java premium requis</p>
+      <button class="btn-ms" id="loginBtn" onclick="microsoftLogin()">
+        <svg viewBox="0 0 21 21" width="20" height="20"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+        Se connecter avec Microsoft
+      </button>
+      <p class="error" id="loginError"></p>
+    </div>
+  </div>
+
+  <!-- Écran principal -->
+  <div id="mainScreen" class="screen main-screen hidden">
+    <header class="header">
+      <div class="header-left">
+        <img id="headerLogo" class="header-logo" alt="" />
+        <div>
+          <h1 id="headerTitle">LazyCity</h1>
+          <p id="headerTagline" class="header-sub">Launcher</p>
+        </div>
+      </div>
+      <div class="user-panel" id="userPanel">
+        <img id="userSkin" class="user-skin" alt="" />
+        <div>
+          <div id="userName" class="user-name">Joueur</div>
+          <button class="link-btn" onclick="logout()">Déconnexion</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <h2 class="section-title">Instances disponibles</h2>
+      <div id="instances" class="instances"></div>
+      <div id="log" class="log-panel"></div>
+    </main>
+
+    <footer class="footer">
+      <button class="btn-primary" id="launchBtn" disabled onclick="launchGame()">Jouer</button>
+      <button class="btn-secondary" id="syncBtn" disabled onclick="syncSelected()">Synchroniser</button>
+      <span class="status" id="status"></span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

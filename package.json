@@ -1,0 +1,25 @@
+{
+  "name": "lazycity-launcher",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Launcher Minecraft modulable avec panneau web LazyCity",
+  "scripts": {
+    "dev": "npm run dev:server & npm run dev:web",
+    "dev:server": "npm run dev --prefix server",
+    "dev:web": "npm run dev --prefix web",
+    "dev:client": "npm run dev --prefix client",
+    "build:shared": "npm run build --prefix shared",
+    "build:web": "npm run build --prefix web",
+    "build:server": "npm run build --prefix server",
+    "build:client": "npm run build --prefix client",
+    "build": "npm run build:shared && npm run build:web && npm run build:server",
+    "start": "npm run start --prefix server",
+    "install:all": "node scripts/install-all.js",
+    "install:client": "npm install --prefix client-vendor",
+    "reset": "node scripts/reset.js",
+    "fresh": "node scripts/reset.js && npm start"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
