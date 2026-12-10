@@ -5,3 +5,18 @@
 body {
   @apply bg-surface-950 text-surface-100 font-sans antialiased;
 }
+
+/* Scrollbars discrètes dans la sidebar / panels */
+aside::-webkit-scrollbar,
+main::-webkit-scrollbar {
+  width: 8px;
+}
+aside::-webkit-scrollbar-thumb,
+main::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+aside::-webkit-scrollbar-track,
+main::-webkit-scrollbar-track {
+  background: transparent;
+}

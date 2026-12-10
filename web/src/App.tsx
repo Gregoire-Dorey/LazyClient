@@ -3,8 +3,11 @@ import { useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
+import StatsPage from './pages/StatsPage';
+import UpdatesPage from './pages/UpdatesPage';
 import InstancePage from './pages/InstancePage';
 import CreateInstancePage from './pages/CreateInstancePage';
+import UsersPage from './pages/UsersPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
@@ -23,8 +26,11 @@ export default function App() {
         </ProtectedRoute>
       }>
         <Route index element={<DashboardPage />} />
+        <Route path="stats" element={<StatsPage />} />
+        <Route path="updates" element={<UpdatesPage />} />
         <Route path="instance/new" element={<CreateInstancePage />} />
         <Route path="instance/:id" element={<InstancePage />} />
+        <Route path="users" element={<UsersPage />} />
       </Route>
     </Routes>
   );

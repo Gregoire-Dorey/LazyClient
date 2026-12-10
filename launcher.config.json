@@ -1,5 +1,5 @@
 {
-  "name": "LazyCity",
+  "name": "LazyLauncher",
   "tagline": "Launcher officiel — Compte Minecraft requis",
   "apiUrl": "http://localhost:3001",
   "premiumOnly": true,
@@ -12,8 +12,8 @@
     "textColor": "#f4f4f5"
   },
   "links": {
-    "discord": "",
-    "website": ""
+    "discord": "https://discord.lazycity.fr",
+    "website": "https://lazycity.fr"
   },
   "icons": {
     "grass": "assets/icons/grass.png",

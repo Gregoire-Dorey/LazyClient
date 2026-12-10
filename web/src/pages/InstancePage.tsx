@@ -1,10 +1,21 @@
 import { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { api, type Instance } from '../api';
+import { api, type ContentFile, type Instance, type ModFile, type MinecraftVersionInfo, type ModLoader, type ModLoaderVersion } from '../api';
+import { useInstances } from '../context/InstancesContext';
 
 const LOADER_LABELS: Record<string, string> = {
   vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt',
 };
+
+const LOADERS: { value: ModLoader; label: string }[] = [
+  { value: 'vanilla', label: 'Vanilla' },
+  { value: 'fabric', label: 'Fabric' },
+  { value: 'forge', label: 'Forge' },
+  { value: 'neoforge', label: 'NeoForge' },
+  { value: 'quilt', label: 'Quilt' },
+];
+
+type Tab = 'mods' | 'packs' | 'shaders' | 'settings';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} o`;
@@ -12,56 +23,297 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
+function ContentList({
+  items,
+  emptyTitle,
+  emptyHint,
+  uploading,
+  onUploadClick,
+  onToggle,
+  onDelete,
+  addLabel,
+}: {
+  items: ContentFile[];
+  emptyTitle: string;
+  emptyHint: string;
+  uploading: boolean;
+  onUploadClick: () => void;
+  onToggle: (id: string, enabled: boolean) => void;
+  onDelete: (id: string) => void;
+  addLabel: string;
+}) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <p className="text-sm text-surface-300">
+          {items.filter(m => m.enabled).length} actif(s) sur {items.length}
+        </p>
+        <button
+          type="button"
+          onClick={onUploadClick}
+          disabled={uploading}
+          className="bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+        >
+          {uploading ? 'Upload...' : addLabel}
+        </button>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="text-center py-12 bg-surface-900 border border-surface-800 rounded-xl">
+          <p className="text-surface-300">{emptyTitle}</p>
+          <p className="text-xs text-surface-300 mt-1">{emptyHint}</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {items.map(item => (
+            <div
+              key={item.id}
+              className={`flex items-center gap-4 bg-surface-900 border rounded-lg px-4 py-3 ${
+                item.enabled ? 'border-surface-800' : 'border-surface-800/50 opacity-60'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => onToggle(item.id, !item.enabled)}
+                className={`w-10 h-5 rounded-full transition-colors relative ${
+                  item.enabled ? 'bg-brand-600' : 'bg-surface-700'
+                }`}
+              >
+                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                  item.enabled ? 'left-5' : 'left-0.5'
+                }`} />
+              </button>
+
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm truncate">{item.displayName}</p>
+                <p className="text-xs text-surface-300">{item.filename} · {formatSize(item.size)}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onDelete(item.id)}
+                className="text-surface-300 hover:text-red-400 transition-colors text-sm"
+              >
+                Supprimer
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ModSection({
+  title,
+  hint,
+  mods,
+  required,
+  onSetRequired,
+  onToggleEnabled,
+  onDelete,
+}: {
+  title: string;
+  hint: string;
+  mods: ModFile[];
+  required: boolean;
+  onSetRequired: (id: string, required: boolean) => void;
+  onToggleEnabled: (id: string, enabled: boolean) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <div className="bg-surface-900 border border-surface-800 rounded-xl p-5">
+      <div className="mb-4">
+        <h3 className="font-semibold text-brand-400">{title}</h3>
+        <p className="text-xs text-surface-300 mt-1">{hint}</p>
+      </div>
+
+      {mods.length === 0 ? (
+        <p className="text-sm text-surface-300 py-4 text-center">Aucun mod dans cette catégorie</p>
+      ) : (
+        <div className="space-y-2">
+          {mods.map(mod => (
+            <div
+              key={mod.id}
+              className={`flex items-center gap-4 border rounded-lg px-4 py-3 bg-surface-950/40 ${
+                mod.enabled ? 'border-surface-800' : 'border-surface-800/50 opacity-60'
+              }`}
+            >
+              {!required && (
+                <button
+                  type="button"
+                  onClick={() => onToggleEnabled(mod.id, !mod.enabled)}
+                  className={`w-10 h-5 rounded-full transition-colors relative shrink-0 ${
+                    mod.enabled ? 'bg-brand-600' : 'bg-surface-700'
+                  }`}
+                  title="Activer / désactiver côté admin"
+                >
+                  <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                    mod.enabled ? 'left-5' : 'left-0.5'
+                  }`} />
+                </button>
+              )}
+
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm truncate">{mod.displayName}</p>
+                <p className="text-xs text-surface-300">{mod.filename} · {formatSize(mod.size)}</p>
+              </div>
+
+              <span className={`text-xs px-2 py-0.5 rounded shrink-0 ${
+                required
+                  ? 'bg-brand-600/20 text-brand-400'
+                  : 'bg-surface-800 text-surface-300'
+              }`}>
+                {required ? 'Obligatoire' : 'Optionnel'}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => onSetRequired(mod.id, !required)}
+                className="text-xs text-surface-300 hover:text-brand-400 transition-colors shrink-0"
+              >
+                {required ? 'Rendre optionnel' : 'Rendre obligatoire'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onDelete(mod.id)}
+                className="text-surface-300 hover:text-red-400 transition-colors text-sm shrink-0"
+              >
+                Supprimer
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function InstancePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { refresh: refreshInstances } = useInstances();
+  const modInputRef = useRef<HTMLInputElement>(null);
+  const packInputRef = useRef<HTMLInputElement>(null);
+  const shaderInputRef = useRef<HTMLInputElement>(null);
   const iconInputRef = useRef<HTMLInputElement>(null);
 
   const [instance, setInstance] = useState<Instance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'mods' | 'settings'>('mods');
+  const [tab, setTab] = useState<Tab>('mods');
   const [uploading, setUploading] = useState(false);
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadAsRequired, setUploadAsRequired] = useState(true);
 
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editMinRam, setEditMinRam] = useState(2048);
   const [editMaxRam, setEditMaxRam] = useState(4096);
   const [editJvmArgs, setEditJvmArgs] = useState('');
+  const [editServerHost, setEditServerHost] = useState('');
+  const [editServerPort, setEditServerPort] = useState(25565);
+  const [editMinecraftVersion, setEditMinecraftVersion] = useState('');
+  const [editModLoader, setEditModLoader] = useState<ModLoader>('neoforge');
+  const [editModLoaderVersion, setEditModLoaderVersion] = useState('');
+
+  const [mcVersions, setMcVersions] = useState<MinecraftVersionInfo[]>([]);
+  const [loaderVersions, setLoaderVersions] = useState<ModLoaderVersion[]>([]);
+
+  async function refresh() {
+    if (!id) return;
+    const updated = await api.getInstance(id);
+    setInstance(updated);
+  }
 
   useEffect(() => {
     if (!id) return;
     api.getInstance(id)
       .then(inst => {
-        setInstance(inst);
+        setInstance({
+          ...inst,
+          resourcePacks: inst.resourcePacks ?? [],
+          shaders: inst.shaders ?? [],
+        });
         setEditName(inst.name);
         setEditDescription(inst.description);
         setEditMinRam(inst.minRam);
         setEditMaxRam(inst.maxRam);
         setEditJvmArgs(inst.jvmArgs);
+        setEditServerHost(inst.serverHost || '');
+        setEditServerPort(inst.serverPort || 25565);
+        setEditMinecraftVersion(inst.minecraftVersion);
+        setEditModLoader(inst.modLoader);
+        setEditModLoaderVersion(inst.modLoaderVersion || '');
       })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
   }, [id]);
 
-  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !id) return;
+  useEffect(() => {
+    api.getMinecraftVersions().then(versions => {
+      setMcVersions(versions.filter(v => v.type === 'release'));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (editModLoader === 'vanilla' || !editMinecraftVersion) {
+      setLoaderVersions([]);
+      return;
+    }
+    api.getLoaderVersions(editModLoader, editMinecraftVersion).then(versions => {
+      setLoaderVersions(versions);
+      setEditModLoaderVersion(current => {
+        if (current && versions.some(v => v.version === current)) return current;
+        const stable = versions.find(v => v.stable);
+        return stable?.version || versions[0]?.version || current || '';
+      });
+    });
+  }, [editModLoader, editMinecraftVersion]);
+
+  async function handleUpload(
+    e: ChangeEvent<HTMLInputElement>,
+    uploader: (instanceId: string, file: File) => Promise<unknown>,
+    inputRef: React.RefObject<HTMLInputElement | null>
+  ) {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !id) return;
 
     setUploading(true);
     setError('');
     try {
-      await api.uploadMod(id, file);
-      const updated = await api.getInstance(id);
-      setInstance(updated);
+      for (const file of files) {
+        await uploader(id, file);
+      }
+      await refresh();
     } catch (err) {
       setError((err as Error).message);
+      await refresh();
     } finally {
       setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  }
+
+  async function handleUploadMod(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !id) return;
+
+    setUploading(true);
+    setError('');
+    try {
+      for (const file of files) {
+        await api.uploadMod(id, file, { required: uploadAsRequired });
+      }
+      await refresh();
+    } catch (err) {
+      setError((err as Error).message);
+      await refresh();
+    } finally {
+      setUploading(false);
+      if (modInputRef.current) modInputRef.current.value = '';
     }
   }
 
@@ -82,31 +334,29 @@ export default function InstancePage() {
     }
   }
 
-  async function handleToggleMod(modId: string, enabled: boolean) {
-    if (!id) return;
-    try {
-      await api.toggleMod(id, modId, enabled);
-      const updated = await api.getInstance(id);
-      setInstance(updated);
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
+  async function handleRemoveIcon() {
+    if (!id || !confirm('Supprimer l\'image personnalisée de cette instance ?')) return;
 
-  async function handleDeleteMod(modId: string) {
-    if (!id || !confirm('Supprimer ce mod ?')) return;
+    setUploadingIcon(true);
+    setError('');
     try {
-      await api.deleteMod(id, modId);
-      const updated = await api.getInstance(id);
+      const updated = await api.deleteInstanceIcon(id);
       setInstance(updated);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setUploadingIcon(false);
     }
   }
 
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
+
+    if (editModLoader !== 'vanilla' && !editModLoaderVersion) {
+      setError('Choisissez une version de mod loader');
+      return;
+    }
 
     setSaving(true);
     setError('');
@@ -117,8 +367,15 @@ export default function InstancePage() {
         minRam: editMinRam,
         maxRam: editMaxRam,
         jvmArgs: editJvmArgs,
+        serverHost: editServerHost.trim(),
+        serverPort: editServerPort || 25565,
+        minecraftVersion: editMinecraftVersion,
+        modLoader: editModLoader,
+        modLoaderVersion: editModLoader === 'vanilla' ? '' : editModLoaderVersion,
       });
       setInstance(updated);
+      setEditModLoaderVersion(updated.modLoaderVersion || '');
+      await refreshInstances();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -127,9 +384,10 @@ export default function InstancePage() {
   }
 
   async function handleDeleteInstance() {
-    if (!id || !confirm('Supprimer cette instance et tous ses mods ?')) return;
+    if (!id || !confirm('Supprimer cette instance et tous ses fichiers ?')) return;
     try {
       await api.deleteInstance(id);
+      await refreshInstances();
       navigate('/');
     } catch (err) {
       setError((err as Error).message);
@@ -149,6 +407,19 @@ export default function InstancePage() {
     );
   }
 
+  const packs = instance.resourcePacks ?? [];
+  const shaders = instance.shaders ?? [];
+  const mods = instance.mods ?? [];
+  const requiredMods = mods.filter(m => m.required !== false);
+  const optionalMods = mods.filter(m => m.required === false);
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'mods', label: `Mods (${mods.length})` },
+    { id: 'packs', label: `Packs (${packs.length})` },
+    { id: 'shaders', label: `Shaders (${shaders.length})` },
+    { id: 'settings', label: 'Paramètres' },
+  ];
+
   return (
     <div className="p-8">
       <div className="mb-6">
@@ -159,22 +430,33 @@ export default function InstancePage() {
 
       <div className="flex items-start justify-between mb-8">
         <div className="flex items-start gap-4">
-          <img
-            src={instance.iconUrl || `/api/instances/${instance.id}/icon`}
-            alt=""
-            className="w-16 h-16 rounded-lg object-cover bg-surface-800 border border-surface-700"
-          />
+          <button
+            type="button"
+            onClick={() => iconInputRef.current?.click()}
+            disabled={uploadingIcon}
+            className="relative group w-20 h-20 rounded-xl overflow-hidden bg-surface-800 border border-surface-700 shrink-0 focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+            title="Changer l'image"
+          >
+            <img
+              src={instance.iconUrl || `/api/instances/${instance.id}/icon`}
+              alt=""
+              className="w-full h-full object-cover"
+            />
+            <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-xs font-medium text-white">
+              {uploadingIcon ? '...' : 'modifier'}
+            </span>
+          </button>
           <div>
             <h2 className="text-2xl font-bold">{instance.name}</h2>
             <p className="text-surface-300 mt-1">
               Minecraft {instance.minecraftVersion} · {LOADER_LABELS[instance.modLoader]}
-              {instance.modLoaderVersion && ` ${instance.modLoaderVersion}`}
+              {instance.modLoaderVersion ? ` ${instance.modLoaderVersion}` : ' (version loader manquante)'}
             </p>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-3">
               <input
                 ref={iconInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={handleUploadIcon}
                 className="hidden"
               />
@@ -184,7 +466,15 @@ export default function InstancePage() {
                 disabled={uploadingIcon}
                 className="text-sm text-brand-400 hover:text-brand-300 disabled:opacity-50"
               >
-                {uploadingIcon ? 'Upload...' : 'Changer l\'icône'}
+                {uploadingIcon ? 'Upload...' : 'Changer l\'image'}
+              </button>
+              <button
+                type="button"
+                onClick={handleRemoveIcon}
+                disabled={uploadingIcon}
+                className="text-sm text-surface-300 hover:text-red-400 disabled:opacity-50"
+              >
+                Retirer
               </button>
             </div>
           </div>
@@ -198,91 +488,181 @@ export default function InstancePage() {
       )}
 
       <div className="flex gap-1 mb-6 border-b border-surface-800">
-        {(['mods', 'settings'] as const).map(t => (
+        {tabs.map(t => (
           <button
-            key={t}
-            onClick={() => setTab(t)}
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              tab === t
+              tab === t.id
                 ? 'border-brand-500 text-brand-400'
                 : 'border-transparent text-surface-300 hover:text-surface-100'
             }`}
           >
-            {t === 'mods' ? `Mods (${instance.mods.length})` : 'Paramètres'}
+            {t.label}
           </button>
         ))}
       </div>
 
+      <input ref={modInputRef} type="file" accept=".jar" multiple className="hidden" onChange={handleUploadMod} />
+      <input ref={packInputRef} type="file" accept=".zip" multiple className="hidden"
+        onChange={e => handleUpload(e, api.uploadResourcePack, packInputRef)} />
+      <input ref={shaderInputRef} type="file" accept=".zip" multiple className="hidden"
+        onChange={e => handleUpload(e, api.uploadShader, shaderInputRef)} />
+
       {tab === 'mods' && (
-        <div>
-          <div className="flex items-center justify-between mb-4">
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-surface-300">
-              {instance.mods.filter(m => m.enabled).length} mod(s) actif(s) sur {instance.mods.length}
+              {requiredMods.length} obligatoire(s) · {optionalMods.length} optionnel(s)
             </p>
-            <div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".jar"
-                onChange={handleUpload}
-                className="hidden"
-              />
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex rounded-lg border border-surface-700 overflow-hidden text-sm">
+                <button
+                  type="button"
+                  onClick={() => setUploadAsRequired(true)}
+                  className={`px-3 py-1.5 ${uploadAsRequired ? 'bg-brand-600 text-white' : 'bg-surface-800 text-surface-300'}`}
+                >
+                  Upload obligatoire
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadAsRequired(false)}
+                  className={`px-3 py-1.5 ${!uploadAsRequired ? 'bg-brand-600 text-white' : 'bg-surface-800 text-surface-300'}`}
+                >
+                  Upload optionnel
+                </button>
+              </div>
               <button
-                onClick={() => fileInputRef.current?.click()}
+                type="button"
+                onClick={() => modInputRef.current?.click()}
                 disabled={uploading}
                 className="bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
               >
-                {uploading ? 'Upload...' : '+ Ajouter un mod'}
+                {uploading ? 'Upload...' : '+ Ajouter des mods'}
               </button>
             </div>
           </div>
 
-          {instance.mods.length === 0 ? (
-            <div className="text-center py-12 bg-surface-900 border border-surface-800 rounded-xl">
-              <p className="text-surface-300">Aucun mod installé</p>
-              <p className="text-xs text-surface-300 mt-1">Glissez un fichier .jar ou cliquez sur "Ajouter un mod"</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {instance.mods.map(mod => (
-                <div
-                  key={mod.id}
-                  className={`flex items-center gap-4 bg-surface-900 border rounded-lg px-4 py-3 ${
-                    mod.enabled ? 'border-surface-800' : 'border-surface-800/50 opacity-60'
-                  }`}
-                >
-                  <button
-                    onClick={() => handleToggleMod(mod.id, !mod.enabled)}
-                    className={`w-10 h-5 rounded-full transition-colors relative ${
-                      mod.enabled ? 'bg-brand-600' : 'bg-surface-700'
-                    }`}
-                  >
-                    <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                      mod.enabled ? 'left-5' : 'left-0.5'
-                    }`} />
-                  </button>
+          <ModSection
+            title="Mods obligatoires"
+            hint="Toujours installés pour tous les joueurs. Ils ne peuvent pas les désactiver."
+            mods={requiredMods}
+            required
+            onSetRequired={async (modId, required) => {
+              try {
+                await api.setModRequired(id!, modId, required);
+                await refresh();
+              } catch (err) {
+                setError((err as Error).message);
+              }
+            }}
+            onToggleEnabled={async () => undefined}
+            onDelete={async modId => {
+              if (!confirm('Supprimer ce mod ?')) return;
+              try {
+                await api.deleteMod(id!, modId);
+                await refresh();
+              } catch (err) {
+                setError((err as Error).message);
+              }
+            }}
+          />
 
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm truncate">{mod.displayName}</p>
-                    <p className="text-xs text-surface-300">{mod.filename} · {formatSize(mod.size)}</p>
-                  </div>
-
-                  <button
-                    onClick={() => handleDeleteMod(mod.id)}
-                    className="text-surface-300 hover:text-red-400 transition-colors text-sm"
-                  >
-                    Supprimer
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <ModSection
+            title="Mods optionnels"
+            hint="Les joueurs peuvent les activer ou les désactiver dans le launcher."
+            mods={optionalMods}
+            required={false}
+            onSetRequired={async (modId, required) => {
+              try {
+                await api.setModRequired(id!, modId, required);
+                await refresh();
+              } catch (err) {
+                setError((err as Error).message);
+              }
+            }}
+            onToggleEnabled={async (modId, enabled) => {
+              try {
+                await api.toggleMod(id!, modId, enabled);
+                await refresh();
+              } catch (err) {
+                setError((err as Error).message);
+              }
+            }}
+            onDelete={async modId => {
+              if (!confirm('Supprimer ce mod ?')) return;
+              try {
+                await api.deleteMod(id!, modId);
+                await refresh();
+              } catch (err) {
+                setError((err as Error).message);
+              }
+            }}
+          />
         </div>
+      )}
+
+      {tab === 'packs' && (
+        <ContentList
+          items={packs}
+          emptyTitle="Aucun resource pack"
+          emptyHint='Uploadez un fichier .zip de resource pack'
+          uploading={uploading}
+          onUploadClick={() => packInputRef.current?.click()}
+          addLabel="+ Ajouter un pack"
+          onToggle={async (packId, enabled) => {
+            try {
+              await api.toggleResourcePack(id!, packId, enabled);
+              await refresh();
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+          onDelete={async packId => {
+            if (!confirm('Supprimer ce resource pack ?')) return;
+            try {
+              await api.deleteResourcePack(id!, packId);
+              await refresh();
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+        />
+      )}
+
+      {tab === 'shaders' && (
+        <ContentList
+          items={shaders}
+          emptyTitle="Aucun shader"
+          emptyHint='Uploadez un fichier .zip de shader pack'
+          uploading={uploading}
+          onUploadClick={() => shaderInputRef.current?.click()}
+          addLabel="+ Ajouter un shader"
+          onToggle={async (shaderId, enabled) => {
+            try {
+              await api.toggleShader(id!, shaderId, enabled);
+              await refresh();
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+          onDelete={async shaderId => {
+            if (!confirm('Supprimer ce shader ?')) return;
+            try {
+              await api.deleteShader(id!, shaderId);
+              await refresh();
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+        />
       )}
 
       {tab === 'settings' && (
         <form onSubmit={handleSaveSettings} className="max-w-xl space-y-6">
           <div className="bg-surface-900 border border-surface-800 rounded-xl p-6 space-y-4">
+            <h3 className="font-semibold text-brand-400">Informations</h3>
             <div>
               <label className="block text-sm font-medium text-surface-300 mb-1.5">Nom</label>
               <input
@@ -301,6 +681,131 @@ export default function InstancePage() {
                 className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50 resize-none"
               />
             </div>
+            <div>
+              <label className="block text-sm font-medium text-surface-300 mb-1.5">Image</label>
+              <div className="flex items-center gap-4">
+                <img
+                  src={instance.iconUrl || `/api/instances/${instance.id}/icon`}
+                  alt=""
+                  className="w-16 h-16 rounded-lg object-cover bg-surface-800 border border-surface-700"
+                />
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => iconInputRef.current?.click()}
+                    disabled={uploadingIcon}
+                    className="bg-surface-800 hover:bg-surface-700 border border-surface-700 text-sm px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    {uploadingIcon ? 'Upload...' : 'Uploader une image'}
+                  </button>
+                  <p className="text-xs text-surface-300">PNG, JPG, WebP ou GIF — max 5 Mo</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-surface-900 border border-surface-800 rounded-xl p-6 space-y-4">
+            <h3 className="font-semibold text-brand-400">Version & Mod Loader</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-300 mb-1.5">Version Minecraft</label>
+                <select
+                  value={editMinecraftVersion}
+                  onChange={e => {
+                    setEditMinecraftVersion(e.target.value);
+                    setEditModLoaderVersion('');
+                  }}
+                  className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+                >
+                  {!mcVersions.some(v => v.id === editMinecraftVersion) && editMinecraftVersion && (
+                    <option value={editMinecraftVersion}>{editMinecraftVersion}</option>
+                  )}
+                  {mcVersions.map(v => (
+                    <option key={v.id} value={v.id}>{v.id}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-300 mb-1.5">Mod Loader</label>
+                <select
+                  value={editModLoader}
+                  onChange={e => {
+                    setEditModLoader(e.target.value as ModLoader);
+                    setEditModLoaderVersion('');
+                  }}
+                  className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+                >
+                  {LOADERS.map(l => (
+                    <option key={l.value} value={l.value}>{l.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {editModLoader !== 'vanilla' && (
+              <div>
+                <label className="block text-sm font-medium text-surface-300 mb-1.5">Version du loader *</label>
+                <select
+                  value={editModLoaderVersion}
+                  onChange={e => setEditModLoaderVersion(e.target.value)}
+                  required
+                  className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+                >
+                  <option value="">Sélectionner...</option>
+                  {editModLoaderVersion && !loaderVersions.some(v => v.version === editModLoaderVersion) && (
+                    <option value={editModLoaderVersion}>{editModLoaderVersion} (actuelle)</option>
+                  )}
+                  {loaderVersions.map(v => (
+                    <option key={v.version} value={v.version}>
+                      {v.version} {v.stable ? '(stable)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {loaderVersions.length === 0 ? (
+                  <p className="text-xs text-amber-400 mt-1.5">
+                    Aucune version trouvée pour {LOADER_LABELS[editModLoader]} / Minecraft {editMinecraftVersion}.
+                  </p>
+                ) : (
+                  <p className="text-xs text-surface-300 mt-1.5">
+                    Obligatoire pour synchroniser et lancer le jeu côté client.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-surface-900 border border-surface-800 rounded-xl p-6 space-y-4">
+            <h3 className="font-semibold text-brand-400">Serveur Minecraft</h3>
+            <p className="text-xs text-surface-300">
+              Si renseigné, le launcher affiche l&apos;état en ligne/hors ligne et connecte automatiquement le joueur à ce serveur au lancement.
+            </p>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="col-span-2">
+                <label className="block text-sm font-medium text-surface-300 mb-1.5">Adresse (IP ou domaine)</label>
+                <input
+                  type="text"
+                  value={editServerHost}
+                  onChange={e => setEditServerHost(e.target.value)}
+                  placeholder="play.exemple.com"
+                  className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-300 mb-1.5">Port</label>
+                <input
+                  type="number"
+                  value={editServerPort}
+                  onChange={e => setEditServerPort(parseInt(e.target.value) || 25565)}
+                  min={1}
+                  max={65535}
+                  className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-surface-900 border border-surface-800 rounded-xl p-6 space-y-4">
+            <h3 className="font-semibold text-brand-400">Mémoire & JVM</h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-surface-300 mb-1.5">RAM Min (Mo)</label>

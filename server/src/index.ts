@@ -5,9 +5,13 @@ import path from 'path';
 import { initAdmin } from './db';
 import { ensureBrandingAssets } from './initBranding';
 import authRoutes from './routes/auth';
+import userRoutes from './routes/users';
 import instanceRoutes from './routes/instances';
 import versionRoutes from './routes/versions';
 import launcherRoutes from './routes/launcher';
+import playerRoutes from './routes/players';
+import statsRoutes from './routes/stats';
+import './social';
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
@@ -31,9 +35,12 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 app.use('/api/instances', instanceRoutes);
 app.use('/api/versions', versionRoutes);
 app.use('/api/launcher', launcherRoutes);
+app.use('/api/players', playerRoutes);
+app.use('/api/stats', statsRoutes);
 
 const webDist = path.join(__dirname, '../../web/dist');
 app.use(express.static(webDist));

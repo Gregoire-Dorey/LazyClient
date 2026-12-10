@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createToken, authMiddleware } from '../auth';
-import { verifyUser } from '../db';
+import { authenticateUser, getUserById } from '../db';
 
 const router = Router();
 
@@ -12,17 +12,40 @@ router.post('/login', (req, res) => {
     return;
   }
 
-  if (!verifyUser(username, password)) {
+  const user = authenticateUser(username, password);
+  if (!user) {
     res.status(401).json({ success: false, error: 'Identifiants incorrects' });
     return;
   }
 
-  const auth = createToken(username);
-  res.json({ success: true, data: auth });
+  const auth = createToken(user);
+  res.json({
+    success: true,
+    data: {
+      ...auth,
+      user,
+    },
+  });
 });
 
 router.get('/me', authMiddleware, (req, res) => {
-  res.json({ success: true, data: { username: req.user!.username } });
+  if (req.user!.id) {
+    const user = getUserById(req.user!.id);
+    if (user) {
+      res.json({ success: true, data: user });
+      return;
+    }
+  }
+
+  // Token legacy sans id
+  res.json({
+    success: true,
+    data: {
+      id: req.user!.id || '',
+      username: req.user!.username,
+      createdAt: '',
+    },
+  });
 });
 
 export default router;

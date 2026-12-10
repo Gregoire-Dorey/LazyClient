@@ -1,6 +1,6 @@
 export type ModLoader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt';
 
-export interface ModFile {
+export interface ContentFile {
   id: string;
   filename: string;
   displayName: string;
@@ -8,6 +8,11 @@ export interface ModFile {
   size: number;
   sha256?: string;
   uploadedAt: string;
+}
+
+export interface ModFile extends ContentFile {
+  /** true = obligatoire (joueur ne peut pas désactiver) */
+  required: boolean;
 }
 
 export interface Instance {
@@ -24,7 +29,13 @@ export interface Instance {
   gameArgs: string;
   icon: string;
   iconUrl?: string;
+  /** Hôte du serveur Minecraft (vide = pas de serveur dédié) */
+  serverHost: string;
+  /** Port TCP (défaut 25565) */
+  serverPort: number;
   mods: ModFile[];
+  resourcePacks: ContentFile[];
+  shaders: ContentFile[];
   createdAt: string;
   updatedAt: string;
 }
@@ -41,6 +52,8 @@ export interface CreateInstanceRequest {
   jvmArgs?: string;
   gameArgs?: string;
   icon?: string;
+  serverHost?: string;
+  serverPort?: number;
 }
 
 export interface UpdateInstanceRequest extends Partial<CreateInstanceRequest> {}
@@ -67,6 +80,13 @@ export interface ApiResponse<T> {
 export interface AuthToken {
   token: string;
   expiresAt: string;
+  user: AdminUser;
+}
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  createdAt: string;
 }
 
 export interface LauncherConfig {
@@ -113,7 +133,169 @@ export interface MinecraftSession {
   skinUrl?: string;
 }
 
+export interface InstanceLocalSettings {
+  minRam?: number;
+  maxRam?: number;
+  javaPath?: string;
+  modOverrides?: Record<string, boolean>;
+  packOverrides?: Record<string, boolean>;
+  shaderOverrides?: Record<string, boolean>;
+}
+
+export interface LocalContentItem {
+  filename: string;
+  displayName: string;
+  size: number;
+  source: 'admin' | 'local';
+  id?: string;
+  enabled: boolean;
+  required?: boolean;
+}
+
 export const DEFAULT_JVM_ARGS = '-XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M';
 export const DEFAULT_MIN_RAM = 2048;
 export const DEFAULT_MAX_RAM = 4096;
 export const DEFAULT_JAVA_VERSION = '21';
+
+/** Présence launcher */
+export type PlayerPresence = 'offline' | 'launcher' | 'in_game';
+
+export interface PlayerProfile {
+  uuid: string;
+  username: string;
+  skinUrl: string;
+  presence: PlayerPresence;
+  lastSeenAt?: string;
+}
+
+export interface PlayerAuthToken {
+  token: string;
+  expiresAt: string;
+  player: PlayerProfile;
+}
+
+export interface FriendEntry extends PlayerProfile {
+  friendsSince: string;
+}
+
+export interface FriendRequest {
+  id: string;
+  from: PlayerProfile;
+  to: PlayerProfile;
+  createdAt: string;
+  direction: 'incoming' | 'outgoing';
+}
+
+export interface ChatMessage {
+  id: string;
+  fromUuid: string;
+  toUuid: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ServerInvite {
+  id: string;
+  from: PlayerProfile;
+  host: string;
+  port: number;
+  instanceName: string;
+  createdAt: string;
+  expiresAt: string;
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+}
+
+export interface FriendsSnapshot {
+  friends: FriendEntry[];
+  incomingRequests: FriendRequest[];
+  outgoingRequests: FriendRequest[];
+  invites: ServerInvite[];
+}
+
+export interface DailyActivityPoint {
+  /** YYYY-MM-DD */
+  day: string;
+  /** Connexions launcher (événements session) */
+  connections: number;
+  /** Joueurs uniques ayant ouvert le launcher */
+  uniquePlayers: number;
+  /** Joueurs ayant lancé le jeu au moins une fois */
+  gameLaunches: number;
+  /** Nouveaux comptes ce jour */
+  newPlayers: number;
+}
+
+export interface DashboardStats {
+  instances: {
+    total: number;
+    withServer: number;
+    byLoader: Record<string, number>;
+  };
+  content: {
+    mods: number;
+    modsRequired: number;
+    modsOptional: number;
+    modsEnabled: number;
+    resourcePacks: number;
+    shaders: number;
+    totalSizeBytes: number;
+  };
+  players: {
+    total: number;
+    onlineLauncher: number;
+    onlineInGame: number;
+    offline: number;
+    newToday: number;
+    newThisWeek: number;
+  };
+  activity: {
+    connectionsToday: number;
+    connectionsYesterday: number;
+    uniquePlayersToday: number;
+    uniquePlayersYesterday: number;
+    gameLaunchesToday: number;
+    connectionsThisWeek: number;
+    uniquePlayersThisWeek: number;
+    avgDailyConnections7d: number;
+    peakDay: DailyActivityPoint | null;
+    last14Days: DailyActivityPoint[];
+  };
+  social: {
+    friendships: number;
+    pendingRequests: number;
+    messages: number;
+    messagesToday: number;
+    pendingInvites: number;
+  };
+  admins: number;
+  generatedAt: string;
+}
+
+/** Plateforme d’installateur launcher */
+export type LauncherPlatform = 'win32' | 'linux' | 'darwin';
+
+export interface LauncherUpdateFile {
+  platform: LauncherPlatform;
+  filename: string;
+  size: number;
+  sha256: string;
+}
+
+export interface LauncherRelease {
+  version: string;
+  notes: string;
+  publishedAt: string;
+  files: LauncherUpdateFile[];
+}
+
+/** Réponse publique pour le client (dernière version pour une plateforme) */
+export interface LauncherUpdateInfo {
+  version: string;
+  notes: string;
+  publishedAt: string;
+  downloadUrl: string;
+  filename: string;
+  size: number;
+  sha256: string;
+  platform: LauncherPlatform;
+}

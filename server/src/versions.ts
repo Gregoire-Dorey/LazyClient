@@ -87,27 +87,65 @@ async function fetchForgeVersions(minecraft: string): Promise<ModLoaderVersion[]
   }
 }
 
+/**
+ * Préfixe NeoForge pour une version Minecraft.
+ * Ancien: 1.21.1 → 21.1.  | 1.21 → 21.0.
+ * Nouveau (2026+): 26.1.2 → 26.1.2.  | 26.3 → 26.3.0.
+ */
+function neoForgePrefixForMinecraft(minecraft: string): string | null {
+  const legacy = /^1\.(\d+)(?:\.(\d+))?$/.exec(minecraft);
+  if (legacy) {
+    const major = legacy[1];
+    const minor = legacy[2] ?? '0';
+    return `${major}.${minor}.`;
+  }
+
+  const modern = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(minecraft);
+  if (modern) {
+    const year = modern[1];
+    const minor = modern[2];
+    const patch = modern[3] ?? '0';
+    return `${year}.${minor}.${patch}.`;
+  }
+
+  return null;
+}
+
 async function fetchNeoForgeVersions(minecraft: string): Promise<ModLoaderVersion[]> {
   try {
-    const res = await fetch('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml');
-    if (!res.ok) return [];
-    const xml = await res.text();
+    const prefix = neoForgePrefixForMinecraft(minecraft);
+    if (!prefix) return [];
 
-    const versions: ModLoaderVersion[] = [];
-    const versionRegex = /<version>([^<]+)<\/version>/g;
-    let match;
-    while ((match = versionRegex.exec(xml)) !== null) {
-      const ver = match[1];
-      if (ver.startsWith(minecraft)) {
-        versions.push({
-          minecraft,
-          loader: 'neoforge',
-          version: ver,
-          stable: true,
-        });
+    const apiRes = await fetch('https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge');
+    let allVersions: string[] = [];
+
+    if (apiRes.ok) {
+      const data = await apiRes.json() as { versions?: string[] };
+      allVersions = data.versions ?? [];
+    } else {
+      const xmlRes = await fetch('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml');
+      if (!xmlRes.ok) return [];
+      const xml = await xmlRes.text();
+      const versionRegex = /<version>([^<]+)<\/version>/g;
+      let match;
+      while ((match = versionRegex.exec(xml)) !== null) {
+        allVersions.push(match[1]);
       }
     }
-    return versions.slice(-5).reverse();
+
+    const matched = allVersions
+      .filter(ver => ver.startsWith(prefix))
+      .filter(ver => !ver.includes('craftmine'));
+
+    // Plus récentes en premier (maven liste souvent du plus ancien au plus récent)
+    matched.reverse();
+
+    return matched.slice(0, 30).map(ver => ({
+      minecraft,
+      loader: 'neoforge' as ModLoader,
+      version: ver,
+      stable: !ver.includes('beta') && !ver.includes('alpha'),
+    }));
   } catch {
     return [];
   }
