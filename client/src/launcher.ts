@@ -12,6 +12,7 @@ import {
   installForge,
   installNeoForged,
   installByProfile,
+  installQuiltVersion,
 } from '@xmcl/installer';
 import type { ContentFile, Instance, InstanceLocalSettings, MinecraftSession } from '@lazycity/shared';
 import type { ApiClient } from './api';
@@ -248,6 +249,7 @@ export class LauncherService {
       `forge-${loaderVer}`,
       loaderVer,
       `fabric-loader-${loaderVer}-${mc}`,
+      `quilt-loader-${loaderVer}-${mc}`,
       `${mc}-forge-${loaderVer}`,
       `${mc}-${loaderVer}`,
       `${mc}-${instance.modLoader}-${loaderVer}`,
@@ -350,8 +352,17 @@ export class LauncherService {
           versionId = await this.finishNeoForgeInstall(instance, javaPath);
           break;
         }
-        case 'quilt':
-          throw new Error('Quilt n\'est pas encore supporté par le client.');
+        case 'quilt': {
+          versionId = await this.withInstallRetry(() =>
+            installQuiltVersion({
+              minecraftVersion: instance.minecraftVersion,
+              version: instance.modLoaderVersion,
+              minecraft,
+              ...INSTALL_OPTS,
+            })
+          );
+          break;
+        }
         default:
           throw new Error(`Mod loader inconnu: ${instance.modLoader}`);
       }

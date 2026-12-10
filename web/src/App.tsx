@@ -8,6 +8,10 @@ import UpdatesPage from './pages/UpdatesPage';
 import InstancePage from './pages/InstancePage';
 import CreateInstancePage from './pages/CreateInstancePage';
 import UsersPage from './pages/UsersPage';
+import NewsPage from './pages/NewsPage';
+import PlayersPage from './pages/PlayersPage';
+import BrandingPage from './pages/BrandingPage';
+import BackupsPage from './pages/BackupsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
@@ -28,6 +32,10 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="stats" element={<StatsPage />} />
         <Route path="updates" element={<UpdatesPage />} />
+        <Route path="news" element={<NewsPage />} />
+        <Route path="players" element={<PlayersPage />} />
+        <Route path="branding" element={<BrandingPage />} />
+        <Route path="backups" element={<BackupsPage />} />
         <Route path="instance/new" element={<CreateInstancePage />} />
         <Route path="instance/:id" element={<InstancePage />} />
         <Route path="users" element={<UsersPage />} />

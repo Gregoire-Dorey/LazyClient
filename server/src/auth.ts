@@ -25,7 +25,11 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
 
   try {
     const token = header.slice(7);
-    const payload = jwt.verify(token, JWT_SECRET) as AuthPayload & { username: string };
+    const payload = jwt.verify(token, JWT_SECRET) as AuthPayload & { username: string; typ?: string };
+    if (payload.typ === 'player') {
+      res.status(401).json({ success: false, error: 'Token admin requis' });
+      return;
+    }
     // Compat tokens anciens (username seul)
     if (!payload.id && payload.username) {
       req.user = { id: '', username: payload.username };
@@ -42,7 +46,7 @@ export function createToken(user: { id: string; username: string }): { token: st
   const expiresHours = parseInt(process.env.JWT_EXPIRES_HOURS || '168', 10);
   const expiresAt = new Date(Date.now() + expiresHours * 3600_000).toISOString();
   const token = jwt.sign(
-    { id: user.id, username: user.username },
+    { typ: 'admin', id: user.id, username: user.username },
     JWT_SECRET,
     { expiresIn: `${expiresHours}h` }
   );

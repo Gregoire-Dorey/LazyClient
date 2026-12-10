@@ -462,6 +462,32 @@ ipcMain.handle('ping-server', async (_event, host: string, port: number) => {
   }
 });
 
+ipcMain.handle('get-news', async () => {
+  try {
+    const cfg = getConfig();
+    const apiUrl = cfg.apiUrl.replace(/\/$/, '');
+    const res = await fetch(`${apiUrl}/api/news`);
+    const json = await res.json() as { success?: boolean; data?: unknown; error?: string };
+    if (!json.success) return { success: false, error: json.error || 'News indisponibles' };
+    return { success: true, data: json.data || [] };
+  } catch (err) {
+    return { success: false, error: errorMessage(err), data: [] };
+  }
+});
+
+ipcMain.handle('open-external', async (_event, url: string) => {
+  try {
+    const safe = String(url || '');
+    if (!/^https?:\/\//i.test(safe)) {
+      return { success: false, error: 'URL invalide' };
+    }
+    await shell.openExternal(safe);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: errorMessage(err) };
+  }
+});
+
 ipcMain.handle('launch', async (_event, instanceId: string) => {
   return launchInstance(instanceId);
 });

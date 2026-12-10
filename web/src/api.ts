@@ -1,4 +1,23 @@
-import type { AdminUser, ApiResponse, AuthToken, ContentFile, DashboardStats, Instance, LauncherPlatform, LauncherRelease, MinecraftVersionInfo, ModFile, ModLoader, ModLoaderVersion } from '@lazycity/shared';
+import type {
+  AdminUser,
+  ApiResponse,
+  AuthToken,
+  BackupInfo,
+  ContentFile,
+  DashboardStats,
+  Instance,
+  LauncherPlatform,
+  LauncherPublicConfig,
+  LauncherRelease,
+  MinecraftVersionInfo,
+  ModFile,
+  ModLoader,
+  ModLoaderVersion,
+  ModSearchHit,
+  ModVersionHit,
+  NewsPost,
+  PlayerProfile,
+} from '@lazycity/shared';
 
 const TOKEN_KEY = 'lazycity_token';
 
@@ -145,6 +164,18 @@ export const api = {
   deleteInstanceIcon: (instanceId: string) =>
     request<Instance>(`/instances/${instanceId}/icon`, { method: 'DELETE' }),
 
+  uploadInstanceBackground: (instanceId: string, file: File) => {
+    const form = new FormData();
+    form.append('background', file);
+    return request<Instance>(`/instances/${instanceId}/background`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  deleteInstanceBackground: (instanceId: string) =>
+    request<Instance>(`/instances/${instanceId}/background`, { method: 'DELETE' }),
+
   getMinecraftVersions: () => request<MinecraftVersionInfo[]>('/versions/minecraft'),
 
   getLoaderVersions: (loader: ModLoader, minecraft: string) =>
@@ -174,9 +205,105 @@ export const api = {
   deleteLauncherRelease: (version: string) =>
     request<void>(`/launcher/updates/${encodeURIComponent(version)}`, { method: 'DELETE' }),
 
+  getLauncherConfig: () => request<LauncherPublicConfig>('/launcher/config'),
+
+  updateLauncherConfig: (data: Partial<LauncherPublicConfig>) =>
+    request<LauncherPublicConfig>('/launcher/config', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  uploadBrandingAsset: (kind: 'logo' | 'background', file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<LauncherPublicConfig>(`/launcher/branding/${kind}`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  getNewsAdmin: () => request<NewsPost[]>('/news/admin'),
+  createNews: (data: { title: string; body: string; published?: boolean; image?: File | null }) => {
+    const form = new FormData();
+    form.append('title', data.title);
+    form.append('body', data.body || '');
+    form.append('published', data.published === false ? 'false' : 'true');
+    if (data.image) form.append('image', data.image);
+    return request<NewsPost>('/news', { method: 'POST', body: form });
+  },
+  updateNews: (
+    id: string,
+    data: Partial<{ title: string; body: string; published: boolean; image: File | null; clearImage: boolean }>
+  ) => {
+    const form = new FormData();
+    if (data.title !== undefined) form.append('title', data.title);
+    if (data.body !== undefined) form.append('body', data.body);
+    if (data.published !== undefined) form.append('published', data.published ? 'true' : 'false');
+    if (data.clearImage) form.append('clearImage', 'true');
+    if (data.image) form.append('image', data.image);
+    return request<NewsPost>(`/news/${id}`, { method: 'PUT', body: form });
+  },
+  deleteNews: (id: string) => request<void>(`/news/${id}`, { method: 'DELETE' }),
+
+  getPlayers: () => request<PlayerProfile[]>('/admin/players'),
+  banPlayer: (uuid: string) => request<PlayerProfile>(`/admin/players/${uuid}/ban`, { method: 'POST' }),
+  unbanPlayer: (uuid: string) => request<PlayerProfile>(`/admin/players/${uuid}/unban`, { method: 'POST' }),
+
+  getModProviders: () => request<{ modrinth: boolean; curseforge: boolean }>('/modstore/providers'),
+  searchMods: (opts: { q: string; minecraft: string; loader: ModLoader; source?: string }) => {
+    const params = new URLSearchParams({
+      q: opts.q,
+      minecraft: opts.minecraft,
+      loader: opts.loader,
+      source: opts.source || 'all',
+    });
+    return request<ModSearchHit[]>(`/modstore/search?${params}`);
+  },
+  getModVersions: (opts: { source: string; projectId: string; minecraft: string; loader: ModLoader }) => {
+    const params = new URLSearchParams({
+      source: opts.source,
+      projectId: opts.projectId,
+      minecraft: opts.minecraft,
+      loader: opts.loader,
+    });
+    return request<ModVersionHit[]>(`/modstore/versions?${params}`);
+  },
+  installModFromStore: (data: {
+    instanceId: string;
+    downloadUrl: string;
+    filename: string;
+    displayName?: string;
+    required?: boolean;
+  }) => request<ModFile>('/modstore/install', { method: 'POST', body: JSON.stringify(data) }),
+
+  listBackups: () => request<BackupInfo[]>('/backups'),
+  createBackup: () => request<BackupInfo>('/backups', { method: 'POST' }),
+  restoreBackup: (id: string) =>
+    request<{ restored: boolean }>(`/backups/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+  deleteBackup: (id: string) =>
+    request<void>(`/backups/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  downloadBackupUrl: (id: string) => `/api/backups/${encodeURIComponent(id)}/download`,
+
   setToken: (token: string) => localStorage.setItem(TOKEN_KEY, token),
   clearToken: () => localStorage.removeItem(TOKEN_KEY),
   hasToken: () => !!getToken(),
 };
 
-export type { Instance, ModLoader, MinecraftVersionInfo, ModLoaderVersion, ContentFile, ModFile, AdminUser, DashboardStats, LauncherRelease, LauncherPlatform };
+export type {
+  Instance,
+  ModLoader,
+  MinecraftVersionInfo,
+  ModLoaderVersion,
+  ContentFile,
+  ModFile,
+  AdminUser,
+  DashboardStats,
+  LauncherRelease,
+  LauncherPlatform,
+  NewsPost,
+  PlayerProfile,
+  ModSearchHit,
+  ModVersionHit,
+  BackupInfo,
+  LauncherPublicConfig,
+};

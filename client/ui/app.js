@@ -16,6 +16,10 @@ let myUuid = null;
 /** @type {any} */
 let pendingUpdate = null;
 let updatingLauncher = false;
+let activeView = 'play';
+let defaultBackground = '';
+/** @type {any[]} */
+let newsPosts = [];
 
 const LOADER_LABELS = {
   vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt',
@@ -34,8 +38,8 @@ async function init() {
   document.documentElement.style.setProperty('--accent-hover', config.branding?.accentHover || '#4ade80');
   document.title = config.name || 'Launcher';
 
-  const bg = document.getElementById('bg');
-  if (config.branding?.background) bg.style.backgroundImage = `url('${config.branding.background}')`;
+  defaultBackground = config.branding?.background || '';
+  applyBackground(defaultBackground, true);
 
   document.getElementById('loginLogo').src = config.branding?.logo || '';
   document.getElementById('loginTitle').textContent = config.name || 'Launcher';
@@ -43,6 +47,7 @@ async function init() {
   document.getElementById('headerLogo').src = config.branding?.logo || '';
   document.getElementById('headerTitle').textContent = config.name || 'Launcher';
   document.getElementById('headerTagline').textContent = config.tagline || '';
+  renderHeaderLinks();
 
   document.getElementById('loginBtn').addEventListener('click', microsoftLogin);
   document.getElementById('logoutBtn').addEventListener('click', logout);
@@ -55,6 +60,12 @@ async function init() {
   document.getElementById('friendsRemoveBtn').addEventListener('click', onRemoveFriend);
   document.getElementById('updateLaterBtn').addEventListener('click', dismissUpdate);
   document.getElementById('updateInstallBtn').addEventListener('click', installUpdate);
+
+  document.getElementById('mainNav').addEventListener('click', (e) => {
+    const btn = e.target.closest('.nav-tab');
+    if (!btn) return;
+    setMainView(btn.dataset.view);
+  });
   window.launcher.onUpdateProgress(info => {
     const el = document.getElementById('updateProgress');
     el.classList.remove('hidden');
@@ -143,7 +154,120 @@ function showMain(session) {
   };
   myUuid = (session.uuid || '').replace(/-/g, '').toLowerCase();
   loadInstances();
+  loadNews();
   startFriendsLoop();
+}
+
+function renderHeaderLinks() {
+  const el = document.getElementById('headerLinks');
+  if (!el) return;
+  el.innerHTML = '';
+  const links = [];
+  if (config.links?.discord) links.push({ label: 'Discord', url: config.links.discord });
+  if (config.links?.website) links.push({ label: 'Site', url: config.links.website });
+  for (const link of links) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'header-link';
+    btn.textContent = link.label;
+    btn.addEventListener('click', () => window.launcher.openExternal(link.url));
+    el.appendChild(btn);
+  }
+}
+
+function setMainView(view) {
+  activeView = view || 'play';
+  document.querySelectorAll('#mainNav .nav-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.view === activeView);
+  });
+  document.getElementById('view-play').classList.toggle('hidden', activeView !== 'play');
+  document.getElementById('view-news').classList.toggle('hidden', activeView !== 'news');
+  document.getElementById('view-social').classList.toggle('hidden', activeView !== 'social');
+  document.getElementById('playFooter').classList.toggle('hidden', activeView !== 'play');
+  if (activeView === 'news') renderNewsFeed();
+  if (activeView === 'social') renderFriends();
+}
+
+function applyBackground(url, instant = false) {
+  const bg = document.getElementById('bg');
+  const fade = document.getElementById('bgFade');
+  const next = url || defaultBackground || '';
+  if (!next) {
+    bg.style.backgroundImage = '';
+    return;
+  }
+  const cssUrl = `url('${next}')`;
+  if (instant || !bg.style.backgroundImage) {
+    bg.style.backgroundImage = cssUrl;
+    fade.classList.remove('show');
+    fade.style.backgroundImage = '';
+    return;
+  }
+  if (bg.style.backgroundImage === cssUrl) return;
+  fade.style.backgroundImage = cssUrl;
+  fade.classList.add('show');
+  setTimeout(() => {
+    bg.style.backgroundImage = cssUrl;
+    fade.classList.remove('show');
+    fade.style.backgroundImage = '';
+  }, 450);
+}
+
+function applySelectedBackground() {
+  const inst = instances.find(i => i.id === selectedId);
+  if (inst?.hasBackground && inst.backgroundUrl) {
+    applyBackground(inst.backgroundUrl);
+  } else {
+    applyBackground(defaultBackground);
+  }
+}
+
+async function loadNews() {
+  const list = document.getElementById('newsList');
+  const empty = document.getElementById('newsEmpty');
+  const badge = document.getElementById('newsNavBadge');
+  if (!list) return;
+  try {
+    const result = await window.launcher.getNews();
+    newsPosts = result?.success ? (result.data || []) : [];
+  } catch {
+    newsPosts = [];
+  }
+  if (badge) {
+    if (newsPosts.length > 0) {
+      badge.textContent = String(Math.min(newsPosts.length, 9));
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+  if (activeView === 'news') renderNewsFeed();
+}
+
+function renderNewsFeed() {
+  const list = document.getElementById('newsList');
+  const empty = document.getElementById('newsEmpty');
+  if (!list || !empty) return;
+  list.innerHTML = '';
+  if (!newsPosts.length) {
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  for (const post of newsPosts) {
+    const item = document.createElement('article');
+    item.className = 'news-card';
+    const img = post.imageUrl
+      ? `<img class="news-image" src="${escapeHtml(post.imageUrl)}" alt="" />`
+      : '';
+    item.innerHTML = `
+      <h3>${escapeHtml(post.title || '')}</h3>
+      <div class="news-date">${post.createdAt ? new Date(post.createdAt).toLocaleString('fr-FR') : ''}</div>
+      ${img}
+      <p>${escapeHtml(post.body || '')}</p>
+    `;
+    list.appendChild(item);
+  }
 }
 
 async function microsoftLogin() {
@@ -260,10 +384,12 @@ function renderInstances() {
 async function selectInstance(id) {
   selectedId = id;
   renderInstances();
+  applySelectedBackground();
   document.getElementById('launchBtn').disabled = false;
   document.getElementById('syncBtn').disabled = false;
   document.getElementById('detailEmpty').classList.add('hidden');
   document.getElementById('detailBody').classList.remove('hidden');
+  if (activeView !== 'play') setMainView('play');
   await loadDetail();
 }
 
@@ -321,8 +447,14 @@ function renderServerStatus() {
 
   if (status.online) {
     const latency = status.latencyMs != null ? ` · ${status.latencyMs} ms` : '';
+    const players = (status.playersOnline != null && status.playersMax != null)
+      ? ` · ${status.playersOnline}/${status.playersMax}`
+      : '';
+    const motd = status.motd
+      ? `<span class="motd">${escapeHtml(status.motd)}</span>`
+      : '';
     el.classList.add('online');
-    el.innerHTML = `<span class="dot"></span>Serveur en ligne${latency}`;
+    el.innerHTML = `<span class="dot"></span>En ligne${players}${latency}${motd ? `<br/>${motd}` : ''}`;
   } else {
     el.classList.add('offline');
     el.innerHTML = `<span class="dot"></span>Serveur hors ligne`;
@@ -342,6 +474,10 @@ async function pingInstanceServer(inst) {
   serverStatusById[inst.id] = {
     online: !!data.online,
     latencyMs: data.latencyMs,
+    motd: data.motd,
+    playersOnline: data.playersOnline,
+    playersMax: data.playersMax,
+    version: data.version,
     checking: false,
   };
   renderInstances();
@@ -641,13 +777,16 @@ async function refreshFriends() {
 function renderFriends() {
   const list = document.getElementById('friendsList');
   const chat = document.getElementById('friendsChat');
+  const empty = document.getElementById('friendsChatEmpty');
+  if (!list) return;
+
   if (chatFriendUuid) {
-    list.classList.add('hidden');
-    chat.classList.remove('hidden');
-    return;
+    chat?.classList.remove('hidden');
+    empty?.classList.add('hidden');
+  } else {
+    chat?.classList.add('hidden');
+    empty?.classList.remove('hidden');
   }
-  list.classList.remove('hidden');
-  chat.classList.add('hidden');
 
   if (!friendsSnapshot) {
     list.innerHTML = '';
@@ -758,7 +897,8 @@ function renderFriends() {
   for (const friend of friends) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'friend-row';
+    btn.className = `friend-row${chatFriendUuid === friend.uuid ? ' active' : ''}`;
+    btn.dataset.uuid = friend.uuid;
     btn.innerHTML = `
       <span class="presence-dot ${escapeHtml(friend.presence)}"></span>
       <img class="friend-skin" src="${escapeHtml(friend.skinUrl)}" alt="" />
@@ -789,11 +929,14 @@ async function onAddFriend(e) {
 
 function openFriendsChat(friend) {
   chatFriendUuid = friend.uuid;
-  document.getElementById('friendsList').classList.add('hidden');
+  document.getElementById('friendsChatEmpty')?.classList.add('hidden');
   document.getElementById('friendsChat').classList.remove('hidden');
   document.getElementById('friendsChatName').textContent = friend.username;
   document.getElementById('friendsChatSkin').src = friend.skinUrl || '';
   document.getElementById('friendsChatMessages').innerHTML = '';
+  document.querySelectorAll('.friend-row').forEach(r => {
+    r.classList.toggle('active', r.dataset.uuid === friend.uuid);
+  });
   loadChatMessages();
   if (chatPollTimer) clearInterval(chatPollTimer);
   chatPollTimer = setInterval(loadChatMessages, 4000);
@@ -806,7 +949,8 @@ function closeFriendsChat() {
     chatPollTimer = null;
   }
   document.getElementById('friendsChat').classList.add('hidden');
-  document.getElementById('friendsList').classList.remove('hidden');
+  document.getElementById('friendsChatEmpty')?.classList.remove('hidden');
+  document.querySelectorAll('.friend-row').forEach(r => r.classList.remove('active'));
   renderFriends();
 }
 

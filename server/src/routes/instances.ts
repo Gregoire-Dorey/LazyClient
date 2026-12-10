@@ -27,8 +27,11 @@ import {
   getShaderPath,
   resolveInstanceIconFile,
   clearInstanceIconFiles,
+  findInstanceBackgroundFile,
+  clearInstanceBackgroundFiles,
   touchInstance,
   INSTANCE_ICONS_DIR,
+  INSTANCE_BACKGROUNDS_DIR,
 } from '../db';
 import { authMiddleware, optionalAuth } from '../auth';
 import { withIconUrl } from '../publicUrls';
@@ -88,26 +91,31 @@ const uploadShader = contentUpload(
   'Seuls les fichiers .zip sont acceptés'
 );
 
-const iconUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => {
-      fs.mkdirSync(INSTANCE_ICONS_DIR, { recursive: true });
-      cb(null, INSTANCE_ICONS_DIR);
+function imageUpload(destDir: string, maxBytes = 12 * 1024 * 1024) {
+  return multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        fs.mkdirSync(destDir, { recursive: true });
+        cb(null, destDir);
+      },
+      filename: (req, file, cb) => {
+        const ext = ICON_MIME_EXT[file.mimetype] || path.extname(file.originalname).toLowerCase() || '.png';
+        cb(null, `${paramId(req.params.id)}${ext}`);
+      },
+    }),
+    limits: { fileSize: maxBytes },
+    fileFilter: (_req, file, cb) => {
+      if (ICON_MIME_EXT[file.mimetype] || file.mimetype.startsWith('image/')) {
+        cb(null, true);
+      } else {
+        cb(new Error('Seuls les fichiers image sont acceptés (png, jpg, webp, gif)'));
+      }
     },
-    filename: (req, file, cb) => {
-      const ext = ICON_MIME_EXT[file.mimetype] || path.extname(file.originalname).toLowerCase() || '.png';
-      cb(null, `${paramId(req.params.id)}${ext}`);
-    },
-  }),
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (ICON_MIME_EXT[file.mimetype] || file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Seuls les fichiers image sont acceptés (png, jpg, webp, gif)'));
-    }
-  },
-});
+  });
+}
+
+const iconUpload = imageUpload(INSTANCE_ICONS_DIR, 5 * 1024 * 1024);
+const backgroundUpload = imageUpload(INSTANCE_BACKGROUNDS_DIR, 12 * 1024 * 1024);
 
 function hashFile(filePath: string): string {
   const fileBuffer = fs.readFileSync(filePath);
@@ -164,6 +172,56 @@ router.delete('/:id/icon', authMiddleware, (req, res) => {
   }
 
   clearInstanceIconFiles(id);
+  const instance = touchInstance(id);
+  res.json({ success: true, data: withIconUrl(instance!) });
+});
+
+router.get('/:id/background', optionalAuth, (req, res) => {
+  const id = paramId(req.params.id);
+  const instance = getInstance(id);
+  if (!instance) {
+    res.status(404).json({ success: false, error: 'Instance introuvable' });
+    return;
+  }
+
+  const filePath = findInstanceBackgroundFile(id);
+  if (!filePath) {
+    res.status(404).json({ success: false, error: 'Fond introuvable' });
+    return;
+  }
+
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.sendFile(path.resolve(filePath));
+});
+
+router.post('/:id/background', authMiddleware, backgroundUpload.single('background'), (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ success: false, error: 'Fichier image requis' });
+    return;
+  }
+
+  const id = paramId(req.params.id);
+  const existing = getInstance(id);
+  if (!existing) {
+    fs.unlinkSync(req.file.path);
+    res.status(404).json({ success: false, error: 'Instance introuvable' });
+    return;
+  }
+
+  clearInstanceBackgroundFiles(id, req.file.path);
+  const instance = touchInstance(id);
+  res.json({ success: true, data: withIconUrl(instance!) });
+});
+
+router.delete('/:id/background', authMiddleware, (req, res) => {
+  const id = paramId(req.params.id);
+  const existing = getInstance(id);
+  if (!existing) {
+    res.status(404).json({ success: false, error: 'Instance introuvable' });
+    return;
+  }
+
+  clearInstanceBackgroundFiles(id);
   const instance = touchInstance(id);
   res.json({ success: true, data: withIconUrl(instance!) });
 });

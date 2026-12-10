@@ -85,6 +85,12 @@ db.exec(`
     ON player_connection_events(uuid, day, kind);
 `);
 
+try {
+  db.exec('ALTER TABLE players ADD COLUMN banned INTEGER NOT NULL DEFAULT 0');
+} catch {
+  /* colonne déjà présente */
+}
+
 function dayKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
@@ -121,6 +127,7 @@ interface PlayerRow {
   presence: string;
   last_seen_at: string | null;
   created_at: string;
+  banned?: number;
 }
 
 function normalizeUuid(uuid: string): string {
@@ -146,6 +153,8 @@ function rowToProfile(row: PlayerRow): PlayerProfile {
     skinUrl: row.skin_url || skinUrlFor(row.uuid, row.username),
     presence: computePresence(row),
     lastSeenAt: row.last_seen_at ?? undefined,
+    banned: (row.banned || 0) === 1,
+    createdAt: row.created_at,
   };
 }
 
@@ -154,6 +163,10 @@ export function upsertPlayer(uuid: string, username: string): PlayerProfile {
   const now = new Date().toISOString();
   const skin = skinUrlFor(id, username);
   const existing = db.prepare('SELECT * FROM players WHERE uuid = ?').get(id) as PlayerRow | undefined;
+
+  if (existing && (existing.banned || 0) === 1) {
+    throw new Error('Ce compte est banni du launcher.');
+  }
 
   if (existing) {
     db.prepare(`
@@ -169,6 +182,34 @@ export function upsertPlayer(uuid: string, username: string): PlayerProfile {
 
   recordPlayerConnection(id, 'session');
   return getPlayer(id)!;
+}
+
+export function listPlayersAdmin(): PlayerProfile[] {
+  const rows = db.prepare('SELECT * FROM players').all() as unknown as PlayerRow[];
+  return rows
+    .map(rowToProfile)
+    .sort((a, b) => {
+      const ta = a.lastSeenAt ? new Date(a.lastSeenAt).getTime() : 0;
+      const tb = b.lastSeenAt ? new Date(b.lastSeenAt).getTime() : 0;
+      return tb - ta || a.username.localeCompare(b.username);
+    });
+}
+
+export function setPlayerBanned(uuid: string, banned: boolean): PlayerProfile | null {
+  const id = normalizeUuid(uuid);
+  const result = db.prepare('UPDATE players SET banned = ? WHERE uuid = ?').run(banned ? 1 : 0, id);
+  if (result.changes === 0) return null;
+  if (banned) {
+    db.prepare(`UPDATE players SET presence = 'offline' WHERE uuid = ?`).run(id);
+  }
+  return getPlayer(id);
+}
+
+export function isPlayerBanned(uuid: string): boolean {
+  const row = db.prepare('SELECT banned FROM players WHERE uuid = ?').get(normalizeUuid(uuid)) as
+    | { banned: number }
+    | undefined;
+  return !!row && row.banned === 1;
 }
 
 export function getPlayer(uuid: string): PlayerProfile | null {

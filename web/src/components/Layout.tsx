@@ -52,8 +52,20 @@ export default function Layout() {
           <Link to="/stats" className={navClass(location.pathname === '/stats')}>
             Statistiques
           </Link>
+          <Link to="/players" className={navClass(location.pathname === '/players')}>
+            Joueurs
+          </Link>
+          <Link to="/news" className={navClass(location.pathname === '/news')}>
+            Annonces
+          </Link>
           <Link to="/updates" className={navClass(location.pathname === '/updates')}>
             Mises à jour
+          </Link>
+          <Link to="/branding" className={navClass(location.pathname === '/branding')}>
+            Branding
+          </Link>
+          <Link to="/backups" className={navClass(location.pathname === '/backups')}>
+            Sauvegardes
           </Link>
 
           <div className="pt-2">

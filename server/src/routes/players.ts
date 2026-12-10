@@ -18,6 +18,7 @@ import {
   declineFriendRequest,
   removeFriend,
   upsertPlayer,
+  isPlayerBanned,
 } from '../social';
 
 const router = Router();
@@ -34,6 +35,11 @@ router.post('/session', async (req, res) => {
     const profile = await verifyMinecraftAccessToken(accessToken);
     if (!profile) {
       res.status(401).json({ success: false, error: 'Session Minecraft invalide ou expirée' });
+      return;
+    }
+
+    if (isPlayerBanned(profile.uuid)) {
+      res.status(403).json({ success: false, error: 'Ce compte est banni du launcher.' });
       return;
     }
 
@@ -61,6 +67,10 @@ router.post('/session', async (req, res) => {
 
 router.post('/heartbeat', requirePlayer, (req, res) => {
   try {
+    if (isPlayerBanned(req.player!.uuid)) {
+      res.status(403).json({ success: false, error: 'Ce compte est banni du launcher.' });
+      return;
+    }
     const presence = req.body?.presence === 'in_game' ? 'in_game' : 'launcher';
     const player = heartbeatPlayer(req.player!.uuid, presence);
     if (!player) {

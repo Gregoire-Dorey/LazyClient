@@ -11,7 +11,12 @@ import versionRoutes from './routes/versions';
 import launcherRoutes from './routes/launcher';
 import playerRoutes from './routes/players';
 import statsRoutes from './routes/stats';
+import newsRoutes from './routes/news';
+import adminPlayersRoutes from './routes/adminPlayers';
+import modStoreRoutes from './routes/modStore';
+import backupsRoutes from './routes/backups';
 import './social';
+import './news';
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
@@ -41,6 +46,10 @@ app.use('/api/versions', versionRoutes);
 app.use('/api/launcher', launcherRoutes);
 app.use('/api/players', playerRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/news', newsRoutes);
+app.use('/api/admin/players', adminPlayersRoutes);
+app.use('/api/modstore', modStoreRoutes);
+app.use('/api/backups', backupsRoutes);
 
 const webDist = path.join(__dirname, '../../web/dist');
 app.use(express.static(webDist));

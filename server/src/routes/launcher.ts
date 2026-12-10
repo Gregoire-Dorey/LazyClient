@@ -2,7 +2,7 @@ import { Router } from 'express';
 import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
-import { loadConfig as loadLauncherConfigFile } from '../launcherConfig';
+import { getBrandingDir, loadConfig as loadLauncherConfigFile, saveConfig } from '../launcherConfig';
 import { withPublicBrandingUrls, PUBLIC_URL } from '../publicUrls';
 import { authMiddleware } from '../auth';
 import {
@@ -18,8 +18,29 @@ import type { LauncherPlatform } from '@lazycity/shared';
 
 const router = Router();
 
-const BRANDING_DIR = path.join(process.env.DATA_DIR || './data', 'branding');
+const BRANDING_DIR = getBrandingDir();
 const BRANDING_ICONS_DIR = path.join(BRANDING_DIR, 'icons');
+
+const brandingUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(BRANDING_DIR, { recursive: true });
+      cb(null, BRANDING_DIR);
+    },
+    filename: (req, file, cb) => {
+      const kind = String(req.params.kind || '');
+      const ext = path.extname(file.originalname).toLowerCase() || '.png';
+      const name = kind === 'background' ? `background${ext === '.jpg' ? '.jpg' : '.png'}` : `logo${ext === '.jpg' ? '.jpg' : '.png'}`;
+      // Toujours png/jpg attendus par l'init — normalise en .png si besoin
+      cb(null, kind === 'background' ? 'background.png' : 'logo.png');
+    },
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/^image\/(png|jpeg|jpg|webp|gif)$/.test(file.mimetype)) cb(null, true);
+    else cb(new Error('Image PNG/JPG/WebP/GIF requise'));
+  },
+});
 
 const PLATFORMS = new Set<LauncherPlatform>(['win32', 'linux', 'darwin']);
 
@@ -60,6 +81,63 @@ const updateUpload = multer({
 router.get('/config', (_req, res) => {
   const config = withPublicBrandingUrls(loadLauncherConfigFile());
   res.json({ success: true, data: config });
+});
+
+/** Admin : mettre à jour nom / tagline / couleurs / liens */
+router.put('/config', authMiddleware, (req, res) => {
+  try {
+    const body = req.body || {};
+    const saved = saveConfig({
+      name: body.name !== undefined ? String(body.name) : undefined,
+      tagline: body.tagline !== undefined ? String(body.tagline) : undefined,
+      premiumOnly: body.premiumOnly,
+      branding: body.branding
+        ? {
+            accentColor: body.branding.accentColor,
+            accentHover: body.branding.accentHover,
+            surfaceColor: body.branding.surfaceColor,
+            textColor: body.branding.textColor,
+            logo: body.branding.logo,
+            background: body.branding.background,
+          }
+        : undefined,
+      links: body.links
+        ? {
+            discord: body.links.discord !== undefined ? String(body.links.discord) : undefined,
+            website: body.links.website !== undefined ? String(body.links.website) : undefined,
+          }
+        : undefined,
+    });
+    res.json({ success: true, data: withPublicBrandingUrls(saved) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: (err as Error).message });
+  }
+});
+
+router.post('/branding/:kind', authMiddleware, (req, res) => {
+  const kind = Array.isArray(req.params.kind) ? req.params.kind[0] : req.params.kind;
+  if (kind !== 'logo' && kind !== 'background') {
+    res.status(400).json({ success: false, error: 'kind doit être logo ou background' });
+    return;
+  }
+  brandingUpload.single('file')(req, res, (err) => {
+    if (err) {
+      res.status(400).json({ success: false, error: err.message || 'Upload échoué' });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ success: false, error: 'Fichier requis' });
+      return;
+    }
+    const saved = saveConfig({
+      branding: {
+        logo: '/api/launcher/assets/logo.png',
+        background: '/api/launcher/assets/background.png',
+        accentColor: loadLauncherConfigFile().branding.accentColor,
+      },
+    });
+    res.json({ success: true, data: withPublicBrandingUrls(saved) });
+  });
 });
 
 router.get('/assets/:file', (req, res) => {

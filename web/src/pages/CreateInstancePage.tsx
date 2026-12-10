@@ -31,6 +31,7 @@ export default function CreateInstancePage() {
   const [modLoaderVersion, setModLoaderVersion] = useState('');
   const [minRam, setMinRam] = useState(2048);
   const [maxRam, setMaxRam] = useState(4096);
+  const [javaVersion, setJavaVersion] = useState('21');
   const [serverHost, setServerHost] = useState('');
   const [serverPort, setServerPort] = useState(25565);
   const [icon, setIcon] = useState('grass');
@@ -96,6 +97,7 @@ export default function CreateInstancePage() {
         minecraftVersion,
         modLoader,
         modLoaderVersion: modLoader === 'vanilla' ? '' : modLoaderVersion,
+        javaVersion,
         minRam,
         maxRam,
         serverHost: serverHost.trim(),
@@ -302,7 +304,22 @@ export default function CreateInstancePage() {
         </div>
 
         <div className="bg-surface-900 border border-surface-800 rounded-xl p-6 space-y-4">
-          <h3 className="font-semibold text-brand-400">Mémoire (RAM)</h3>
+          <h3 className="font-semibold text-brand-400">Java & Mémoire</h3>
+          <div>
+            <label className="block text-sm font-medium text-surface-300 mb-1.5">Version Java</label>
+            <select
+              value={javaVersion}
+              onChange={e => setJavaVersion(e.target.value)}
+              className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+            >
+              <option value="8">Java 8</option>
+              <option value="17">Java 17</option>
+              <option value="21">Java 21</option>
+              <option value="22">Java 22</option>
+              <option value="23">Java 23</option>
+            </select>
+            <p className="text-xs text-surface-300 mt-1.5">MC 1.17–1.20.4 → 17 · 1.20.5+ → 21</p>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-surface-300 mb-1.5">Min (Mo)</label>

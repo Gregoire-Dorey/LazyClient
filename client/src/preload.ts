@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('launcher', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   checkLauncherUpdate: () => ipcRenderer.invoke('check-launcher-update'),
   installLauncherUpdate: (update: unknown) => ipcRenderer.invoke('install-launcher-update', update),
+  getNews: () => ipcRenderer.invoke('get-news'),
+  openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
   onLaunchLog: (callback: (log: string) => void) => {
     ipcRenderer.on('launch-log', (_event, log) => callback(log));
   },

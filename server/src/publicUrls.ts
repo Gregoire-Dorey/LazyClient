@@ -1,6 +1,7 @@
 import type { Instance } from '@lazycity/shared';
 import fs from 'fs';
 import path from 'path';
+import { instanceHasBackground } from './db';
 
 const PUBLIC_URL = (process.env.PUBLIC_URL || 'http://localhost:3001').replace(/\/$/, '');
 const BRANDING_DIR = path.join(process.env.DATA_DIR || './data', 'branding');
@@ -35,9 +36,14 @@ function resolveAssetUrl(relative: string | undefined, fallback: string): string
 
 export function withIconUrl(instance: Instance): Instance {
   const version = encodeURIComponent(instance.updatedAt || Date.now().toString());
+  const hasBackground = instanceHasBackground(instance.id);
   return {
     ...instance,
     iconUrl: `${PUBLIC_URL}/api/instances/${instance.id}/icon?v=${version}`,
+    backgroundUrl: hasBackground
+      ? `${PUBLIC_URL}/api/instances/${instance.id}/background?v=${version}`
+      : undefined,
+    hasBackground,
   };
 }
 

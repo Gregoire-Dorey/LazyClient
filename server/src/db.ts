@@ -11,6 +11,7 @@ const MODS_DIR = path.join(DATA_DIR, 'mods');
 const RESOURCEPACKS_DIR = path.join(DATA_DIR, 'resourcepacks');
 const SHADERS_DIR = path.join(DATA_DIR, 'shaders');
 const INSTANCE_ICONS_DIR = path.join(DATA_DIR, 'instance-icons');
+const INSTANCE_BACKGROUNDS_DIR = path.join(DATA_DIR, 'instance-backgrounds');
 const BRANDING_ICONS_DIR = path.join(DATA_DIR, 'branding', 'icons');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -18,6 +19,7 @@ fs.mkdirSync(MODS_DIR, { recursive: true });
 fs.mkdirSync(RESOURCEPACKS_DIR, { recursive: true });
 fs.mkdirSync(SHADERS_DIR, { recursive: true });
 fs.mkdirSync(INSTANCE_ICONS_DIR, { recursive: true });
+fs.mkdirSync(INSTANCE_BACKGROUNDS_DIR, { recursive: true });
 fs.mkdirSync(BRANDING_ICONS_DIR, { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
@@ -615,5 +617,34 @@ export function resolveInstanceIconFile(instanceId: string, iconKey: string): st
   return null;
 }
 
+export function findInstanceBackgroundFile(instanceId: string): string | null {
+  for (const ext of INSTANCE_ICON_EXTS) {
+    const filePath = path.join(INSTANCE_BACKGROUNDS_DIR, `${instanceId}${ext}`);
+    if (fs.existsSync(filePath)) return filePath;
+  }
+  return null;
+}
+
+export function clearInstanceBackgroundFiles(instanceId: string, keepPath?: string): void {
+  for (const ext of INSTANCE_ICON_EXTS) {
+    const filePath = path.join(INSTANCE_BACKGROUNDS_DIR, `${instanceId}${ext}`);
+    if (keepPath && path.resolve(filePath) === path.resolve(keepPath)) continue;
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  }
+}
+
+export function instanceHasBackground(instanceId: string): boolean {
+  return !!findInstanceBackgroundFile(instanceId);
+}
+
 export { INSTANCE_ICON_EXTS };
-export { MODS_DIR, RESOURCEPACKS_DIR, SHADERS_DIR, DATA_DIR, INSTANCE_ICONS_DIR, BRANDING_ICONS_DIR, db };
+export {
+  MODS_DIR,
+  RESOURCEPACKS_DIR,
+  SHADERS_DIR,
+  DATA_DIR,
+  INSTANCE_ICONS_DIR,
+  INSTANCE_BACKGROUNDS_DIR,
+  BRANDING_ICONS_DIR,
+  db,
+};

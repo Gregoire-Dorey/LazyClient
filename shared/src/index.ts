@@ -29,6 +29,9 @@ export interface Instance {
   gameArgs: string;
   icon: string;
   iconUrl?: string;
+  /** Fond launcher dédié à cette instance (si uploadé) */
+  backgroundUrl?: string;
+  hasBackground?: boolean;
   /** Hôte du serveur Minecraft (vide = pas de serveur dédié) */
   serverHost: string;
   /** Port TCP (défaut 25565) */
@@ -166,6 +169,51 @@ export interface PlayerProfile {
   skinUrl: string;
   presence: PlayerPresence;
   lastSeenAt?: string;
+  banned?: boolean;
+  createdAt?: string;
+}
+
+export interface NewsPost {
+  id: string;
+  title: string;
+  body: string;
+  published: boolean;
+  /** Nom de fichier image stocké (optionnel) */
+  image?: string;
+  /** URL publique de l'image */
+  imageUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ModSearchHit {
+  source: 'modrinth' | 'curseforge';
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  iconUrl: string;
+  downloads: number;
+  categories: string[];
+}
+
+export interface ModVersionHit {
+  id: string;
+  name: string;
+  versionNumber: string;
+  loaders: string[];
+  gameVersions: string[];
+  filename: string;
+  downloadUrl: string;
+  fileSize: number;
+  releaseType: string;
+}
+
+export interface BackupInfo {
+  id: string;
+  filename: string;
+  size: number;
+  createdAt: string;
 }
 
 export interface PlayerAuthToken {

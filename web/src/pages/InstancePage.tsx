@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { api, type ContentFile, type Instance, type ModFile, type MinecraftVersionInfo, type ModLoader, type ModLoaderVersion } from '../api';
+import { api, type ContentFile, type Instance, type ModFile, type MinecraftVersionInfo, type ModLoader, type ModLoaderVersion, type ModSearchHit, type ModVersionHit } from '../api';
 import { useInstances } from '../context/InstancesContext';
 
 const LOADER_LABELS: Record<string, string> = {
@@ -198,6 +198,8 @@ export default function InstancePage() {
   const packInputRef = useRef<HTMLInputElement>(null);
   const shaderInputRef = useRef<HTMLInputElement>(null);
   const iconInputRef = useRef<HTMLInputElement>(null);
+  const backgroundInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingBackground, setUploadingBackground] = useState(false);
 
   const [instance, setInstance] = useState<Instance | null>(null);
   const [loading, setLoading] = useState(true);
@@ -212,6 +214,7 @@ export default function InstancePage() {
   const [editDescription, setEditDescription] = useState('');
   const [editMinRam, setEditMinRam] = useState(2048);
   const [editMaxRam, setEditMaxRam] = useState(4096);
+  const [editJavaVersion, setEditJavaVersion] = useState('21');
   const [editJvmArgs, setEditJvmArgs] = useState('');
   const [editServerHost, setEditServerHost] = useState('');
   const [editServerPort, setEditServerPort] = useState(25565);
@@ -221,6 +224,14 @@ export default function InstancePage() {
 
   const [mcVersions, setMcVersions] = useState<MinecraftVersionInfo[]>([]);
   const [loaderVersions, setLoaderVersions] = useState<ModLoaderVersion[]>([]);
+
+  const [storeOpen, setStoreOpen] = useState(false);
+  const [storeQuery, setStoreQuery] = useState('');
+  const [storeHits, setStoreHits] = useState<ModSearchHit[]>([]);
+  const [storeVersions, setStoreVersions] = useState<ModVersionHit[]>([]);
+  const [storeSelected, setStoreSelected] = useState<ModSearchHit | null>(null);
+  const [storeBusy, setStoreBusy] = useState(false);
+  const [storeCurseforge, setStoreCurseforge] = useState(false);
 
   async function refresh() {
     if (!id) return;
@@ -241,6 +252,7 @@ export default function InstancePage() {
         setEditDescription(inst.description);
         setEditMinRam(inst.minRam);
         setEditMaxRam(inst.maxRam);
+        setEditJavaVersion(inst.javaVersion || '21');
         setEditJvmArgs(inst.jvmArgs);
         setEditServerHost(inst.serverHost || '');
         setEditServerPort(inst.serverPort || 25565);
@@ -349,6 +361,36 @@ export default function InstancePage() {
     }
   }
 
+  async function handleUploadBackground(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !id) return;
+    setUploadingBackground(true);
+    setError('');
+    try {
+      const updated = await api.uploadInstanceBackground(id, file);
+      setInstance(updated);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploadingBackground(false);
+      if (backgroundInputRef.current) backgroundInputRef.current.value = '';
+    }
+  }
+
+  async function handleRemoveBackground() {
+    if (!id || !confirm('Supprimer le fond launcher de cette instance ?')) return;
+    setUploadingBackground(true);
+    setError('');
+    try {
+      const updated = await api.deleteInstanceBackground(id);
+      setInstance(updated);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploadingBackground(false);
+    }
+  }
+
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
@@ -372,6 +414,7 @@ export default function InstancePage() {
         minecraftVersion: editMinecraftVersion,
         modLoader: editModLoader,
         modLoaderVersion: editModLoader === 'vanilla' ? '' : editModLoaderVersion,
+        javaVersion: editJavaVersion,
       });
       setInstance(updated);
       setEditModLoaderVersion(updated.modLoaderVersion || '');
@@ -535,6 +578,22 @@ export default function InstancePage() {
               </div>
               <button
                 type="button"
+                onClick={async () => {
+                  setStoreOpen(true);
+                  setStoreSelected(null);
+                  setStoreVersions([]);
+                  setStoreHits([]);
+                  try {
+                    const providers = await api.getModProviders();
+                    setStoreCurseforge(providers.curseforge);
+                  } catch { /* ignore */ }
+                }}
+                className="bg-surface-800 hover:bg-surface-700 border border-surface-700 text-surface-100 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              >
+                Catalogue
+              </button>
+              <button
+                type="button"
                 onClick={() => modInputRef.current?.click()}
                 disabled={uploading}
                 className="bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
@@ -543,6 +602,131 @@ export default function InstancePage() {
               </button>
             </div>
           </div>
+
+          {storeOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+              <div className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-2xl border border-surface-700 bg-surface-900 flex flex-col">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-surface-800">
+                  <h3 className="font-semibold">Importer un mod</h3>
+                  <button type="button" onClick={() => setStoreOpen(false)} className="text-surface-300 hover:text-white">Fermer</button>
+                </div>
+                <div className="p-4 border-b border-surface-800 space-y-2">
+                  <form
+                    className="flex gap-2"
+                    onSubmit={async e => {
+                      e.preventDefault();
+                      if (!instance) return;
+                      setStoreBusy(true);
+                      setError('');
+                      try {
+                        const hits = await api.searchMods({
+                          q: storeQuery,
+                          minecraft: instance.minecraftVersion,
+                          loader: instance.modLoader,
+                          source: storeCurseforge ? 'all' : 'modrinth',
+                        });
+                        setStoreHits(hits);
+                        setStoreSelected(null);
+                        setStoreVersions([]);
+                      } catch (err) {
+                        setError((err as Error).message);
+                      } finally {
+                        setStoreBusy(false);
+                      }
+                    }}
+                  >
+                    <input
+                      value={storeQuery}
+                      onChange={e => setStoreQuery(e.target.value)}
+                      placeholder="Rechercher sur Modrinth…"
+                      className="flex-1 bg-surface-950 border border-surface-700 rounded-lg px-3 py-2 text-sm"
+                    />
+                    <button type="submit" disabled={storeBusy} className="bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm">
+                      {storeBusy ? '…' : 'Chercher'}
+                    </button>
+                  </form>
+                  <p className="text-[11px] text-surface-300">
+                    Modrinth{storeCurseforge ? ' + CurseForge' : ' (CurseForge : définir CURSEFORGE_API_KEY)'}
+                    {' · '}{instance.minecraftVersion} / {LOADER_LABELS[instance.modLoader]}
+                  </p>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                  {!storeSelected && storeHits.map(hit => (
+                    <button
+                      key={`${hit.source}-${hit.id}`}
+                      type="button"
+                      onClick={async () => {
+                        if (!instance) return;
+                        setStoreSelected(hit);
+                        setStoreBusy(true);
+                        try {
+                          const versions = await api.getModVersions({
+                            source: hit.source,
+                            projectId: hit.id,
+                            minecraft: instance.minecraftVersion,
+                            loader: instance.modLoader,
+                          });
+                          setStoreVersions(versions);
+                        } catch (err) {
+                          setError((err as Error).message);
+                        } finally {
+                          setStoreBusy(false);
+                        }
+                      }}
+                      className="w-full flex items-center gap-3 text-left rounded-xl border border-surface-800 hover:border-brand-600/40 px-3 py-2.5"
+                    >
+                      {hit.iconUrl ? <img src={hit.iconUrl} alt="" className="w-10 h-10 rounded-lg object-cover bg-surface-800" /> : <div className="w-10 h-10 rounded-lg bg-surface-800" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-sm truncate">{hit.title}</p>
+                        <p className="text-[11px] text-surface-300 truncate">{hit.source} · {hit.downloads.toLocaleString('fr-FR')} dl</p>
+                      </div>
+                    </button>
+                  ))}
+                  {storeSelected && (
+                    <div className="space-y-2">
+                      <button type="button" className="text-xs text-brand-400" onClick={() => { setStoreSelected(null); setStoreVersions([]); }}>← Retour</button>
+                      <p className="font-medium">{storeSelected.title}</p>
+                      {storeVersions.length === 0 && !storeBusy && <p className="text-sm text-surface-300">Aucune version compatible.</p>}
+                      {storeVersions.map(v => (
+                        <div key={v.id} className="flex items-center gap-3 rounded-xl border border-surface-800 px-3 py-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm truncate">{v.name}</p>
+                            <p className="text-[11px] text-surface-300">{v.versionNumber} · {v.releaseType} · {formatSize(v.fileSize)}</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={storeBusy}
+                            className="text-xs bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg"
+                            onClick={async () => {
+                              if (!instance) return;
+                              setStoreBusy(true);
+                              try {
+                                await api.installModFromStore({
+                                  instanceId: instance.id,
+                                  downloadUrl: v.downloadUrl,
+                                  filename: v.filename,
+                                  displayName: storeSelected.title,
+                                  required: uploadAsRequired,
+                                });
+                                await refresh();
+                                setStoreOpen(false);
+                              } catch (err) {
+                                setError((err as Error).message);
+                              } finally {
+                                setStoreBusy(false);
+                              }
+                            }}
+                          >
+                            Installer
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           <ModSection
             title="Mods obligatoires"
@@ -682,7 +866,7 @@ export default function InstancePage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-surface-300 mb-1.5">Image</label>
+              <label className="block text-sm font-medium text-surface-300 mb-1.5">Icône</label>
               <div className="flex items-center gap-4">
                 <img
                   src={instance.iconUrl || `/api/instances/${instance.id}/icon`}
@@ -699,6 +883,51 @@ export default function InstancePage() {
                     {uploadingIcon ? 'Upload...' : 'Uploader une image'}
                   </button>
                   <p className="text-xs text-surface-300">PNG, JPG, WebP ou GIF — max 5 Mo</p>
+                </div>
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-surface-300 mb-1.5">Fond du launcher</label>
+              <p className="text-xs text-surface-300 mb-2">
+                Affiché en arrière-plan quand le joueur sélectionne cette instance.
+              </p>
+              <div className="flex items-center gap-4">
+                <div className="w-28 h-16 rounded-lg overflow-hidden bg-surface-800 border border-surface-700">
+                  {instance.hasBackground && instance.backgroundUrl ? (
+                    <img src={instance.backgroundUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[10px] text-surface-300">Défaut</div>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <input
+                    ref={backgroundInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleUploadBackground}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => backgroundInputRef.current?.click()}
+                      disabled={uploadingBackground}
+                      className="bg-surface-800 hover:bg-surface-700 border border-surface-700 text-sm px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                    >
+                      {uploadingBackground ? 'Upload...' : 'Uploader un fond'}
+                    </button>
+                    {instance.hasBackground && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveBackground}
+                        disabled={uploadingBackground}
+                        className="text-sm text-surface-300 hover:text-red-400 disabled:opacity-50"
+                      >
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-surface-300">Idéal 1920×1080 — PNG/JPG/WebP</p>
                 </div>
               </div>
             </div>
@@ -805,7 +1034,21 @@ export default function InstancePage() {
           </div>
 
           <div className="bg-surface-900 border border-surface-800 rounded-xl p-6 space-y-4">
-            <h3 className="font-semibold text-brand-400">Mémoire & JVM</h3>
+            <h3 className="font-semibold text-brand-400">Java, mémoire & JVM</h3>
+            <div>
+              <label className="block text-sm font-medium text-surface-300 mb-1.5">Version Java</label>
+              <select
+                value={editJavaVersion}
+                onChange={e => setEditJavaVersion(e.target.value)}
+                className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+              >
+                <option value="8">Java 8</option>
+                <option value="17">Java 17</option>
+                <option value="21">Java 21</option>
+                <option value="22">Java 22</option>
+                <option value="23">Java 23</option>
+              </select>
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-surface-300 mb-1.5">RAM Min (Mo)</label>
