@@ -1,7 +1,7 @@
 {
   "name": "LazyLauncher",
   "tagline": "Launcher officiel — Compte Minecraft requis",
-  "apiUrl": "http://localhost:3001",
+  "apiUrl": "https://launcher.lazycity.fr",
   "premiumOnly": true,
   "branding": {
     "logo": "assets/logo.png",

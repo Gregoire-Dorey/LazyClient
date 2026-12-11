@@ -1,7 +1,9 @@
 {
   "name": "@lazycity/client",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
+  "description": "LazyCity Minecraft launcher",
+  "author": "LazyCity",
   "main": "bootstrap.js",
   "scripts": {
     "dev": "node ../client-vendor/node_modules/concurrently/dist/bin/concurrently.js \"node ../client-vendor/node_modules/typescript/bin/tsc -w\" \"node ../client-vendor/node_modules/wait-on/bin/wait-on dist/main.js && node ../client-vendor/node_modules/electron/cli.js .\"",
@@ -19,14 +21,16 @@
   "devDependencies": {
     "@types/node": "^22.10.7",
     "concurrently": "^9.1.2",
-    "electron": "^34.0.0",
+    "electron": "34.5.8",
     "electron-builder": "^25.1.8",
     "typescript": "^5.7.3",
     "wait-on": "^8.0.2"
   },
   "build": {
     "appId": "com.lazycity.launcher",
+    "icon": "build/logo.ico",
     "productName": "LazyCity Launcher",
+    "electronVersion": "34.5.8",
     "directories": {
       "output": "release"
     },
@@ -34,14 +38,23 @@
       "dist/**/*",
       "ui/**/*",
       "assets/**/*",
+      "build/logo.ico",
       "launcher.config.json",
-      "bootstrap.js"
+      "bootstrap.js",
+      "node_modules/**/*",
+      "package.json"
     ],
+    "asar": true,
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/logo.ico"
     },
     "linux": {
       "target": "AppImage"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
     }
   }
 }

@@ -176,6 +176,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 640,
     title: cfg.name,
+    icon: path.join(APP_ROOT, 'build', 'logo.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
