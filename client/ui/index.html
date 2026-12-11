@@ -75,6 +75,8 @@
       </div>
     </header>
 
+    <div id="liveBanner" class="live-banner hidden"></div>
+
     <main class="content">
       <!-- Vue Jouer -->
       <div class="view view-play" id="view-play">
@@ -96,6 +98,7 @@
                 <div class="detail-header-text">
                   <h2 id="detailName">Instance</h2>
                   <p id="detailMeta" class="meta"></p>
+                  <p id="detailWhatsNew" class="whats-new hidden"></p>
                   <p id="detailServer" class="server-status hidden"></p>
                 </div>
               </div>
@@ -172,8 +175,15 @@
     </main>
 
     <footer class="footer" id="playFooter">
+      <div id="serverChip" class="server-chip hidden"></div>
       <button class="btn-primary" id="launchBtn" type="button" disabled>Jouer</button>
       <button class="btn-secondary" id="syncBtn" type="button" disabled>Synchroniser</button>
+      <div id="launchProgress" class="launch-progress hidden">
+        <span id="launchProgressLabel" class="launch-progress-label"></span>
+        <div class="launch-progress-track">
+          <div id="launchProgressBar" class="launch-progress-bar"></div>
+        </div>
+      </div>
       <span class="status" id="status"></span>
     </footer>
   </div>

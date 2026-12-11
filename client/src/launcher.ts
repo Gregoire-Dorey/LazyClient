@@ -38,10 +38,15 @@ export class LauncherService {
     return dir;
   }
 
-  async syncInstance(instance: Instance, api: ApiClient): Promise<void> {
+  async syncInstance(
+    instance: Instance,
+    api: ApiClient,
+    onProgress?: (info: { step: string; label: string; percent: number }) => void
+  ): Promise<void> {
     const instanceDir = this.getInstanceDir(instance.id);
     const local = this.settings.get(instance.id);
 
+    onProgress?.({ step: 'mods', label: 'Téléchargement des mods', percent: 25 });
     await this.syncContentFolder({
       dir: path.join(instanceDir, 'mods'),
       items: (instance.mods || []).map(mod => ({
@@ -59,6 +64,7 @@ export class LauncherService {
       preserveUnknown: false,
     });
 
+    onProgress?.({ step: 'packs', label: 'Resource packs', percent: 45 });
     await this.syncContentFolder({
       dir: path.join(instanceDir, 'resourcepacks'),
       items: instance.resourcePacks || [],
@@ -67,6 +73,7 @@ export class LauncherService {
       preserveUnknown: true,
     });
 
+    onProgress?.({ step: 'shaders', label: 'Shaders', percent: 55 });
     await this.syncContentFolder({
       dir: path.join(instanceDir, 'shaderpacks'),
       items: instance.shaders || [],
@@ -75,7 +82,9 @@ export class LauncherService {
       preserveUnknown: true,
     });
 
+    onProgress?.({ step: 'minecraft', label: 'Installation de Minecraft', percent: 70 });
     await this.installGame(instance);
+    onProgress?.({ step: 'minecraft', label: 'Minecraft prêt', percent: 88 });
   }
 
   private async syncContentFolder(opts: {
@@ -394,7 +403,8 @@ export class LauncherService {
     instance: Instance,
     session: MinecraftSession,
     local?: InstanceLocalSettings,
-    serverOverride?: { host: string; port: number }
+    serverOverride?: { host: string; port: number },
+    onProgress?: (info: { step: string; label: string; percent: number }) => void
   ): Promise<ChildProcess> {
     const settings = local || this.settings.get(instance.id);
     const instanceDir = this.getInstanceDir(instance.id);
@@ -412,6 +422,8 @@ export class LauncherService {
 
     // UUID attendu sans tirets par le client (comme mclc / launcher officiel)
     const profileId = session.uuid.replace(/-/g, '').toLowerCase();
+
+    onProgress?.({ step: 'launch', label: 'Lancement de Minecraft', percent: 96 });
 
     // gamePath = dossier instance (mods/saves) ; resourcePath = libs/assets/versions partagés
     return xmclLaunch({

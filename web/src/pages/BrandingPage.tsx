@@ -37,6 +37,10 @@ export default function BrandingPage() {
           discord: config.links?.discord || '',
           website: config.links?.website || '',
         },
+        banner: {
+          text: config.banner?.text || '',
+          enabled: Boolean(config.banner?.enabled),
+        },
       });
       setConfig(updated);
       setSuccess('Apparence enregistrée');
@@ -113,6 +117,33 @@ export default function BrandingPage() {
                 className="flex-1 bg-surface-950 border border-surface-700 rounded-xl px-3 py-2.5 text-sm font-mono"
               />
             </div>
+          </label>
+        </section>
+
+        <section className="rounded-2xl border border-surface-800 bg-surface-900/80 p-5 space-y-3">
+          <h3 className="text-sm font-semibold">Bannière joueurs</h3>
+          <p className="text-xs text-surface-300">Affichée en haut du launcher, sous les onglets. Visible tout de suite, sans ouvrir Annonces.</p>
+          <textarea
+            value={config.banner?.text || ''}
+            onChange={e => setConfig({
+              ...config,
+              banner: { text: e.target.value, enabled: config.banner?.enabled ?? true },
+            })}
+            rows={2}
+            maxLength={280}
+            placeholder="Maintenance à 18 h, nouvel event, mod ajouté…"
+            className="w-full bg-surface-950 border border-surface-700 rounded-xl px-3 py-2.5 text-sm resize-none"
+          />
+          <label className="flex items-center gap-2 text-sm text-surface-200">
+            <input
+              type="checkbox"
+              checked={Boolean(config.banner?.enabled)}
+              onChange={e => setConfig({
+                ...config,
+                banner: { text: config.banner?.text || '', enabled: e.target.checked },
+              })}
+            />
+            Afficher la bannière
           </label>
         </section>
 

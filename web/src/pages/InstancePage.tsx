@@ -212,6 +212,7 @@ export default function InstancePage() {
 
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [editWhatsNew, setEditWhatsNew] = useState('');
   const [editMinRam, setEditMinRam] = useState(2048);
   const [editMaxRam, setEditMaxRam] = useState(4096);
   const [editJavaVersion, setEditJavaVersion] = useState('21');
@@ -250,6 +251,7 @@ export default function InstancePage() {
         });
         setEditName(inst.name);
         setEditDescription(inst.description);
+        setEditWhatsNew(inst.whatsNew || '');
         setEditMinRam(inst.minRam);
         setEditMaxRam(inst.maxRam);
         setEditJavaVersion(inst.javaVersion || '21');
@@ -406,6 +408,7 @@ export default function InstancePage() {
       const updated = await api.updateInstance(id, {
         name: editName,
         description: editDescription,
+        whatsNew: editWhatsNew,
         minRam: editMinRam,
         maxRam: editMaxRam,
         jvmArgs: editJvmArgs,
@@ -862,6 +865,17 @@ export default function InstancePage() {
                 value={editDescription}
                 onChange={e => setEditDescription(e.target.value)}
                 rows={2}
+                className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50 resize-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-surface-300 mb-1.5">Quoi de neuf</label>
+              <textarea
+                value={editWhatsNew}
+                onChange={e => setEditWhatsNew(e.target.value)}
+                rows={3}
+                maxLength={400}
+                placeholder="Deux lignes que les joueurs voient sur la carte avant de jouer"
                 className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50 resize-none"
               />
             </div>

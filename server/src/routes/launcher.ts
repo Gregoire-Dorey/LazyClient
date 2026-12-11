@@ -107,6 +107,12 @@ router.put('/config', authMiddleware, (req, res) => {
             website: body.links.website !== undefined ? String(body.links.website) : undefined,
           }
         : undefined,
+      banner: body.banner
+        ? {
+            text: String(body.banner.text ?? '').slice(0, 280),
+            enabled: Boolean(body.banner.enabled) && String(body.banner.text ?? '').trim().length > 0,
+          }
+        : undefined,
     });
     res.json({ success: true, data: withPublicBrandingUrls(saved) });
   } catch (err) {

@@ -18,6 +18,7 @@ export function defaults(): LauncherPublicConfig {
       accentColor: '#22c55e',
     },
     links: {},
+    banner: { text: '', enabled: false },
   };
 }
 
@@ -31,6 +32,10 @@ export function loadConfig(): LauncherPublicConfig {
       ...raw,
       branding: { ...base.branding, ...(raw.branding || {}) },
       links: { ...(base.links || {}), ...(raw.links || {}) },
+      banner: {
+        text: raw.banner?.text ?? base.banner?.text ?? '',
+        enabled: raw.banner?.enabled ?? base.banner?.enabled ?? false,
+      },
     };
   } catch {
     return base;
@@ -44,6 +49,10 @@ export function saveConfig(patch: Partial<LauncherPublicConfig>): LauncherPublic
     ...patch,
     branding: { ...current.branding, ...(patch.branding || {}) },
     links: { ...(current.links || {}), ...(patch.links || {}) },
+    banner: {
+      text: patch.banner?.text ?? current.banner?.text ?? '',
+      enabled: patch.banner?.enabled ?? current.banner?.enabled ?? false,
+    },
   };
   // Keep asset paths as relative API paths in stored file
   if (next.branding.logo?.includes('/api/launcher/assets/')) {

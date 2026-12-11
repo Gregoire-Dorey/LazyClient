@@ -372,16 +372,22 @@ export function removeFriend(viewerUuid: string, friendUuid: string): void {
 export function listFriends(viewerUuid: string): FriendEntry[] {
   const viewer = normalizeUuid(viewerUuid);
   const rows = db.prepare(`
-    SELECT f.created_at AS friends_since, p.*
+    SELECT f.created_at AS friends_since, p.*,
+      (
+        SELECT MAX(m.created_at) FROM friend_messages m
+        WHERE (m.from_uuid = ? AND m.to_uuid = p.uuid)
+           OR (m.from_uuid = p.uuid AND m.to_uuid = ?)
+      ) AS last_message_at
     FROM friendships f
     JOIN players p ON p.uuid = CASE WHEN f.uuid_a = ? THEN f.uuid_b ELSE f.uuid_a END
     WHERE f.uuid_a = ? OR f.uuid_b = ?
     ORDER BY p.username COLLATE NOCASE
-  `).all(viewer, viewer, viewer) as unknown as Array<PlayerRow & { friends_since: string }>;
+  `).all(viewer, viewer, viewer, viewer, viewer) as unknown as Array<PlayerRow & { friends_since: string; last_message_at: string | null }>;
 
   return rows.map(row => ({
     ...rowToProfile(row),
     friendsSince: row.friends_since,
+    lastMessageAt: row.last_message_at || undefined,
   }));
 }
 

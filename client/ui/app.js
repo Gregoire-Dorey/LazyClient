@@ -25,6 +25,64 @@ const LOADER_LABELS = {
   vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt',
 };
 
+const CHAT_READ_KEY = 'lazycity-chat-read';
+
+function loadChatRead() {
+  try {
+    return JSON.parse(localStorage.getItem(CHAT_READ_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function markChatRead(uuid, iso) {
+  const map = loadChatRead();
+  map[uuid] = iso || new Date().toISOString();
+  localStorage.setItem(CHAT_READ_KEY, JSON.stringify(map));
+}
+
+function friendHasUnread(friend) {
+  if (!friend?.lastMessageAt) return false;
+  if (chatFriendUuid === friend.uuid) return false;
+  const seen = loadChatRead()[friend.uuid];
+  return !seen || friend.lastMessageAt > seen;
+}
+
+function unreadMessageCount() {
+  return (friendsSnapshot?.friends || []).filter(friendHasUnread).length;
+}
+
+function applyLiveBanner() {
+  const el = document.getElementById('liveBanner');
+  if (!el) return;
+  const text = (config.banner?.text || '').trim();
+  if (config.banner?.enabled && text) {
+    el.textContent = text;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+}
+
+function setLaunchProgress(info) {
+  const wrap = document.getElementById('launchProgress');
+  const label = document.getElementById('launchProgressLabel');
+  const bar = document.getElementById('launchProgressBar');
+  if (!wrap || !label || !bar) return;
+  wrap.classList.remove('hidden', 'error');
+  if (info.step === 'error') wrap.classList.add('error');
+  label.textContent = info.label || '';
+  bar.style.width = `${Math.max(0, Math.min(100, info.percent || 0))}%`;
+  if (info.step === 'done') {
+    setTimeout(hideLaunchProgress, 1200);
+  }
+}
+
+function hideLaunchProgress() {
+  document.getElementById('launchProgress')?.classList.add('hidden');
+}
+
 const PRESENCE_LABELS = {
   offline: 'Hors ligne',
   launcher: 'En ligne',
@@ -47,6 +105,7 @@ async function init() {
   document.getElementById('headerLogo').src = config.branding?.logo || '';
   document.getElementById('headerTitle').textContent = config.name || 'Launcher';
   document.getElementById('headerTagline').textContent = config.tagline || '';
+  applyLiveBanner();
   renderHeaderLinks();
 
   document.getElementById('loginBtn').addEventListener('click', microsoftLogin);
@@ -88,9 +147,14 @@ async function init() {
     el.scrollTop = el.scrollHeight;
   });
 
+  window.launcher.onLaunchProgress(info => {
+    setLaunchProgress(info);
+  });
+
   window.launcher.onLaunchExit(code => {
     launching = false;
     document.getElementById('launchBtn').disabled = !selectedId;
+    hideLaunchProgress();
     setStatus(`Jeu fermé (code ${code})`);
   });
 
@@ -372,6 +436,7 @@ function renderInstances() {
         <p class="meta">Minecraft ${escapeHtml(inst.minecraftVersion)}</p>
         <span class="loader">${LOADER_LABELS[inst.modLoader] || inst.modLoader}</span>
         ${serverPill}
+        ${inst.whatsNew ? `<p class="whats-new">${escapeHtml(inst.whatsNew)}</p>` : ''}
       </div>
     `;
     const img = btn.querySelector('img');
@@ -414,6 +479,16 @@ function renderDetail() {
     `Minecraft ${inst.minecraftVersion} · ${LOADER_LABELS[inst.modLoader] || inst.modLoader}` +
     (inst.modLoaderVersion ? ` ${inst.modLoaderVersion}` : '');
 
+  const whats = document.getElementById('detailWhatsNew');
+  const note = (inst.whatsNew || '').trim();
+  if (note) {
+    whats.textContent = note;
+    whats.classList.remove('hidden');
+  } else {
+    whats.textContent = '';
+    whats.classList.add('hidden');
+  }
+
   renderServerStatus();
   renderMods();
   renderContentList('packs', detail.packs || []);
@@ -421,10 +496,37 @@ function renderDetail() {
   renderSettings();
 }
 
+function renderServerChip(status, host) {
+  const chip = document.getElementById('serverChip');
+  if (!chip) return;
+  chip.classList.remove('hidden', 'online', 'offline', 'checking');
+  if (!host) {
+    chip.classList.add('hidden');
+    chip.textContent = '';
+    return;
+  }
+  if (!status || status.checking) {
+    chip.classList.add('checking');
+    chip.innerHTML = `<span class="dot"></span>Serveur…`;
+    return;
+  }
+  if (status.online) {
+    const count = (status.playersOnline != null && status.playersMax != null)
+      ? `${status.playersOnline}/${status.playersMax}`
+      : 'En ligne';
+    chip.classList.add('online');
+    chip.innerHTML = `<span class="dot"></span>${count}`;
+  } else {
+    chip.classList.add('offline');
+    chip.innerHTML = `<span class="dot"></span>Hors ligne`;
+  }
+}
+
 function renderServerStatus() {
   const el = document.getElementById('detailServer');
   if (!detail) {
     el.classList.add('hidden');
+    renderServerChip(null, '');
     return;
   }
 
@@ -433,11 +535,13 @@ function renderServerStatus() {
   if (!host) {
     el.classList.add('hidden');
     el.textContent = '';
+    renderServerChip(null, '');
     return;
   }
 
   const status = serverStatusById[inst.id];
   el.classList.remove('hidden', 'online', 'offline', 'checking');
+  renderServerChip(status, host);
 
   if (!status || status.checking) {
     el.classList.add('checking');
@@ -795,7 +899,8 @@ function renderFriends() {
 
   const badgeCount =
     (friendsSnapshot.incomingRequests?.length || 0) +
-    (friendsSnapshot.invites?.length || 0);
+    (friendsSnapshot.invites?.length || 0) +
+    unreadMessageCount();
   const badge = document.getElementById('friendsBadge');
   if (badgeCount > 0) {
     badge.textContent = String(badgeCount);
@@ -897,7 +1002,8 @@ function renderFriends() {
   for (const friend of friends) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `friend-row${chatFriendUuid === friend.uuid ? ' active' : ''}`;
+    const unread = friendHasUnread(friend);
+    btn.className = `friend-row${chatFriendUuid === friend.uuid ? ' active' : ''}${unread ? ' unread' : ''}`;
     btn.dataset.uuid = friend.uuid;
     btn.innerHTML = `
       <span class="presence-dot ${escapeHtml(friend.presence)}"></span>
@@ -906,6 +1012,7 @@ function renderFriends() {
         <strong>${escapeHtml(friend.username)}</strong>
         <span>${PRESENCE_LABELS[friend.presence] || friend.presence}</span>
       </div>
+      ${unread ? '<span class="unread-dot" aria-label="Message non lu"></span>' : ''}
     `;
     btn.addEventListener('click', () => openFriendsChat(friend));
     list.appendChild(btn);
@@ -961,13 +1068,25 @@ async function loadChatMessages() {
   const box = document.getElementById('friendsChatMessages');
   const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
   box.innerHTML = '';
+  let newest = '';
   for (const msg of res.data || []) {
     const el = document.createElement('div');
     el.className = `chat-bubble ${msg.fromUuid === myUuid ? 'mine' : ''}`;
-    el.textContent = msg.body;
+    const body = document.createElement('span');
+    body.textContent = msg.body;
+    const time = document.createElement('time');
+    time.className = 'chat-time';
+    time.dateTime = msg.createdAt || '';
+    time.textContent = msg.createdAt
+      ? new Date(msg.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      : '';
+    el.append(body, time);
     box.appendChild(el);
+    if (msg.createdAt && msg.createdAt > newest) newest = msg.createdAt;
   }
+  if (newest) markChatRead(chatFriendUuid, newest);
   if (atBottom) box.scrollTop = box.scrollHeight;
+  renderFriends();
 }
 
 async function onSendChat(e) {

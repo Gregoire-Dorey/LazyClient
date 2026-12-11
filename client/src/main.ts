@@ -64,21 +64,25 @@ function clearPlayerToken(): void {
   }
 }
 
+let playerSessionPromise: Promise<void> | null = null;
+
 async function ensurePlayerSession(): Promise<void> {
-  const session = await auth.ensureValidSession();
-  let token = loadPlayerToken();
-  if (token) {
-    apiClient.setPlayerToken(token);
-    try {
-      await apiClient.heartbeat(gameRunning ? 'in_game' : 'launcher');
-      startHeartbeat();
-      return;
-    } catch {
-      clearPlayerToken();
-      token = null;
-    }
+  if (playerSessionPromise) return playerSessionPromise;
+  playerSessionPromise = ensurePlayerSessionInner().finally(() => {
+    playerSessionPromise = null;
+  });
+  return playerSessionPromise;
+}
+
+async function ensurePlayerSessionInner(): Promise<void> {
+  const existing = loadPlayerToken();
+  if (existing) {
+    apiClient.setPlayerToken(existing);
+    startHeartbeat();
+    return;
   }
 
+  const session = await auth.ensureValidSession();
   const playerAuth = await apiClient.createPlayerSession(session.accessToken);
   savePlayerToken(playerAuth.token, playerAuth.expiresAt);
   apiClient.setPlayerToken(playerAuth.token);
@@ -86,13 +90,14 @@ async function ensurePlayerSession(): Promise<void> {
 }
 
 function startHeartbeat(): void {
-  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  if (heartbeatTimer) return;
   heartbeatTimer = setInterval(async () => {
     if (!apiClient || !auth.getSession()) return;
     try {
       await apiClient.heartbeat(gameRunning ? 'in_game' : 'launcher');
-    } catch {
-      /* ignore transient errors */
+    } catch (err) {
+      const message = (err as Error).message || '';
+      if (/token joueur/i.test(message)) clearPlayerToken();
     }
   }, 25_000);
 }
@@ -104,6 +109,14 @@ function stopHeartbeat(): void {
   }
 }
 
+function reportLaunchProgress(step: string, label: string, percent: number): void {
+  mainWindow?.webContents.send('launch-progress', { step, label, percent });
+}
+
+function onLaunchProgress(info: { step: string; label: string; percent: number }): void {
+  reportLaunchProgress(info.step, info.label, info.percent);
+}
+
 async function launchInstance(
   instanceId: string,
   serverOverride?: { host: string; port: number }
@@ -113,6 +126,7 @@ async function launchInstance(
       return { success: false, error: 'Connectez-vous avec un compte Microsoft premium.' };
     }
 
+    reportLaunchProgress('session', 'Vérification du compte', 8);
     mainWindow?.webContents.send('launch-log', 'Vérification de la session Microsoft...\n');
     const session = await auth.ensureValidSession();
     try {
@@ -123,7 +137,7 @@ async function launchInstance(
     mainWindow?.webContents.send('launch-log', `Session OK (${session.username})\n`);
 
     const instance = await apiClient.getInstance(instanceId);
-    await launcher.syncInstance(instance, apiClient);
+    await launcher.syncInstance(instance, apiClient, onLaunchProgress);
 
     const host = (serverOverride?.host || instance.serverHost || '').trim();
     if (host) {
@@ -138,8 +152,10 @@ async function launchInstance(
       instance,
       session,
       settings.get(instanceId),
-      serverOverride
+      serverOverride,
+      onLaunchProgress
     );
+    reportLaunchProgress('done', 'Minecraft lancé', 100);
 
     gameRunning = true;
     try {
@@ -163,7 +179,9 @@ async function launchInstance(
     return { success: true };
   } catch (err) {
     gameRunning = false;
-    return { success: false, error: errorMessage(err) };
+    const message = errorMessage(err);
+    reportLaunchProgress('error', message, 100);
+    return { success: false, error: message };
   }
 }
 
@@ -442,8 +460,10 @@ function errorMessage(err: unknown, depth = 0): string {
 ipcMain.handle('sync-instance', async (_event, instanceId: string) => {
   try {
     const instance = await apiClient.getInstance(instanceId);
+    reportLaunchProgress('mods', 'Synchronisation', 20);
     mainWindow?.webContents.send('launch-log', `Sync ${instance.name} (${instance.modLoader} ${instance.modLoaderVersion || 'vanilla'})...\n`);
-    await launcher.syncInstance(instance, apiClient);
+    await launcher.syncInstance(instance, apiClient, onLaunchProgress);
+    reportLaunchProgress('done', 'Synchronisation terminée', 100);
     mainWindow?.webContents.send('launch-log', 'Synchronisation terminée.\n');
     return { success: true };
   } catch (err) {

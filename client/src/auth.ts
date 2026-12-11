@@ -33,19 +33,39 @@ function toSession(
   };
 }
 
-async function isMinecraftTokenValid(accessToken: string): Promise<boolean> {
+type TokenCheck = 'valid' | 'invalid' | 'unknown';
+
+/** 401 = token rejeté. 429 / réseau = on ne sait pas, on garde la session. */
+async function checkMinecraftToken(accessToken: string): Promise<TokenCheck> {
   try {
     const res = await fetch('https://api.minecraftservices.com/minecraft/profile', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    return res.ok;
+    if (res.ok) return 'valid';
+    if (res.status === 401 || res.status === 403) return 'invalid';
+    return 'unknown';
   } catch {
-    return false;
+    return 'unknown';
   }
+}
+
+function isLocallyFresh(session: MinecraftSession): boolean {
+  if (!session.expiresAt) return false;
+  const exp = new Date(session.expiresAt).getTime();
+  if (!Number.isFinite(exp)) return false;
+  return exp - Date.now() > 5 * 60_000;
+}
+
+function isFatalRefreshError(err: unknown): boolean {
+  const status = (err as { response?: { status?: number } }).response?.status;
+  if (status === 400 || status === 401) return true;
+  const message = err instanceof Error ? err.message : String((err as { ts?: string }).ts || '');
+  return /invalid_grant|AADSTS70008|AADSTS700082|AADSTS50173|expired/i.test(message);
 }
 
 export class AuthService {
   private session: MinecraftSession | null = null;
+  private pending: Promise<MinecraftSession> | null = null;
 
   constructor(private sessionPath: string) {
     this.load();
@@ -79,17 +99,32 @@ export class AuthService {
   }
 
   /**
-   * Vérifie le token auprès de Mojang et le renouvelle si besoin.
-   * msmc fromMclcToken ne rafraîchit PAS un token déjà expiré — il faut Auth.refresh().
+   * Garde la session Microsoft tant qu'elle n'est pas vraiment expirée.
+   * Une seule vérification à la fois : le refresh token Microsoft est à usage unique,
+   * deux appels en parallèle (chat + amis) l'invalident et déconnectent le compte.
    */
-  async ensureValidSession(): Promise<MinecraftSession> {
+  ensureValidSession(): Promise<MinecraftSession> {
+    if (this.pending) return this.pending;
+    this.pending = this.ensureValidSessionInner().finally(() => {
+      this.pending = null;
+    });
+    return this.pending;
+  }
+
+  private async ensureValidSessionInner(): Promise<MinecraftSession> {
     if (!this.session?.accessToken) {
       throw new Error('Connectez-vous avec un compte Microsoft premium.');
     }
 
-    if (await isMinecraftTokenValid(this.session.accessToken)) {
+    if (isLocallyFresh(this.session)) return this.session;
+
+    const state = await checkMinecraftToken(this.session.accessToken);
+    if (state === 'valid') {
+      this.session.expiresAt = new Date(Date.now() + 50 * 60_000).toISOString();
+      this.save();
       return this.session;
     }
+    if (state === 'unknown') return this.session;
 
     if (!this.session.refreshToken) {
       await this.logout();
@@ -107,16 +142,11 @@ export class AuthService {
 
       this.session = toSession(mc.mclc(true), mc.profile.name, this.session.refreshToken);
       this.save();
-
-      if (!(await isMinecraftTokenValid(this.session.accessToken))) {
-        await this.logout();
-        throw new Error('Impossible de renouveler la session. Reconnectez-vous avec Microsoft.');
-      }
-
       return this.session;
     } catch (err) {
-      const message = (err as Error).message || '';
-      if (message.includes('Reconnectez') || message.includes('renouveler')) throw err;
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('Reconnectez')) throw err;
+      if (!isFatalRefreshError(err)) return this.session;
       await this.logout();
       throw new Error('Session expirée. Reconnectez-vous avec Microsoft.');
     }

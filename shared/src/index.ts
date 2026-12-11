@@ -39,6 +39,8 @@ export interface Instance {
   mods: ModFile[];
   resourcePacks: ContentFile[];
   shaders: ContentFile[];
+  /** Note courte affichée aux joueurs sur la carte de l'instance */
+  whatsNew?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +59,7 @@ export interface CreateInstanceRequest {
   icon?: string;
   serverHost?: string;
   serverPort?: number;
+  whatsNew?: string;
 }
 
 export interface UpdateInstanceRequest extends Partial<CreateInstanceRequest> {}
@@ -125,6 +128,11 @@ export interface LauncherPublicConfig {
     website?: string;
   };
   icons?: Record<string, string>;
+  /** Message affiché en haut du launcher pour tous les joueurs */
+  banner?: {
+    text: string;
+    enabled: boolean;
+  };
 }
 
 export interface MinecraftSession {
@@ -224,6 +232,8 @@ export interface PlayerAuthToken {
 
 export interface FriendEntry extends PlayerProfile {
   friendsSince: string;
+  /** Date du dernier message échangé, s'il y en a un */
+  lastMessageAt?: string;
 }
 
 export interface FriendRequest {

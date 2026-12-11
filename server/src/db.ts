@@ -85,6 +85,12 @@ try {
   /* colonne déjà présente */
 }
 
+try {
+  db.exec("ALTER TABLE instances ADD COLUMN whats_new TEXT DEFAULT ''");
+} catch {
+  /* colonne déjà présente */
+}
+
 db.exec(`
 
   CREATE TABLE IF NOT EXISTS resource_packs (
@@ -127,6 +133,7 @@ interface InstanceRow {
   icon: string;
   server_host: string | null;
   server_port: number | null;
+  whats_new: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -193,6 +200,7 @@ function rowToInstance(row: InstanceRow): Instance {
     icon: row.icon,
     serverHost: row.server_host ?? '',
     serverPort: row.server_port ?? 25565,
+    whatsNew: row.whats_new ?? '',
     mods: getModsForInstance(row.id),
     resourcePacks: getContentForInstance('resource_packs', row.id),
     shaders: getContentForInstance('shaders', row.id),
@@ -325,6 +333,7 @@ export function createInstance(data: {
   icon?: string;
   serverHost?: string;
   serverPort?: number;
+  whatsNew?: string;
 }): Instance {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -372,6 +381,7 @@ export function updateInstance(id: string, data: Partial<{
   icon: string;
   serverHost: string;
   serverPort: number;
+  whatsNew: string;
 }>): Instance | null {
   const existing = getInstance(id);
   if (!existing) return null;
@@ -388,7 +398,8 @@ export function updateInstance(id: string, data: Partial<{
     UPDATE instances SET
       name = ?, description = ?, minecraft_version = ?, mod_loader = ?,
       mod_loader_version = ?, java_version = ?, min_ram = ?, max_ram = ?,
-      jvm_args = ?, game_args = ?, icon = ?, server_host = ?, server_port = ?, updated_at = ?
+      jvm_args = ?, game_args = ?, icon = ?, server_host = ?, server_port = ?,
+      whats_new = ?, updated_at = ?
     WHERE id = ?
   `).run(
     data.name ?? existing.name,
@@ -404,6 +415,7 @@ export function updateInstance(id: string, data: Partial<{
     data.icon ?? existing.icon,
     serverHost,
     serverPort || 25565,
+    data.whatsNew !== undefined ? data.whatsNew : (existing.whatsNew ?? ''),
     now,
     id
   );

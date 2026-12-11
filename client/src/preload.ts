@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld('launcher', {
   onLaunchLog: (callback: (log: string) => void) => {
     ipcRenderer.on('launch-log', (_event, log) => callback(log));
   },
+  onLaunchProgress: (callback: (info: { step: string; label: string; percent: number }) => void) => {
+    ipcRenderer.on('launch-progress', (_event, info) => callback(info));
+  },
   onLaunchExit: (callback: (code: number) => void) => {
     ipcRenderer.on('launch-exit', (_event, code) => callback(code));
   },
